@@ -13,6 +13,7 @@ interface Snapshot {
   listening: { proto: string; local: string; process: string }[];
   acceptedLogins: { user: string; ip: string; method: string; count: number }[];
   deployments: { path: string; head: string | null; dirty: string[] }[];
+  files?: { path: string; hash: string; mode: string; owner: string }[] | null;
   processes: { pid: number; user: string; cpu: number; comm: string }[];
 }
 
@@ -83,6 +84,18 @@ export function ServerPage() {
             <h3>Listening</h3>
             <ul className="small mono">{s.listening.slice(0, 15).map((l, i) => <li key={i}>{l.proto} {l.local} {l.process}</li>)}</ul>
           </div>
+          {s.files && (
+            <div className="card">
+              <h3>Watched files ({s.files.length})</h3>
+              <ul className="small mono">
+                {s.files.map((f) => {
+                  const b = snap?.baseline?.files?.find((x) => x.path === f.path);
+                  const changed = !b || b.hash !== f.hash || b.mode !== f.mode || b.owner !== f.owner;
+                  return <li key={f.path} className={changed ? 'error' : undefined}>{f.path} {f.mode} {f.owner}{changed && (b ? ' · changed' : ' · new')}</li>;
+                })}
+              </ul>
+            </div>
+          )}
         </section>
       )}
 
@@ -109,7 +122,7 @@ export function ServerPage() {
 
       <section>
         <h3>Baseline</h3>
-        <p className="small muted">The baseline is what "normal" looks like (keys, users, ports, logins, cron). Baseline from {ago(snap?.baseline?.takenAt)}. Accept the latest scan as normal only after you have checked every finding.</p>
+        <p className="small muted">The baseline is what "normal" looks like (keys, users, ports, logins, cron, config files). Baseline from {ago(snap?.baseline?.takenAt)}. Accept the latest scan as normal only after you have checked every finding.</p>
         <div className="row">
           <input type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)} />
           <button onClick={acceptBaseline} disabled={!password}>Accept latest scan as baseline</button>

@@ -235,10 +235,11 @@ function ServerForm(props: { meta: SetupMeta; creds: CredentialSummary[]; passwo
     if (!editId) return;
     api.get<{ server: Record<string, any> }>(`/api/servers/${editId}/config`).then(({ server: s }) => {
       const c = s.connector, a = s.aws ?? {};
-      const { deployments, thresholds, healthChecks } = s;
+      const { deployments, thresholds, healthChecks, watchFiles } = s;
       const advanced: Record<string, unknown> = {};
       if (deployments?.length) advanced.deployments = deployments;
       if (thresholds) advanced.thresholds = thresholds;
+      if (watchFiles?.length) advanced.watchFiles = watchFiles;
       if (healthChecks?.length > 1) advanced.healthChecks = healthChecks;
       setIdTouched(true);
       setF({
@@ -381,7 +382,7 @@ function ServerForm(props: { meta: SetupMeta; creds: CredentialSummary[]; passwo
         <label>Upload folders (comma separated; any script in them is flagged)<input value={f.uploadDirs} onChange={(e) => set({ uploadDirs: e.target.value })} /></label>
         <label>Admin addresses kept open when isolating with iptables (CIDRs, comma separated)<input value={f.adminCidrs} onChange={(e) => set({ adminCidrs: e.target.value })} /></label>
         <label>
-          Advanced (JSON merged into the definition: deployments, thresholds, …)
+          Advanced (JSON merged into the definition: deployments, thresholds, watchFiles, …)
           <textarea rows={5} className="mono" spellCheck={false} value={f.advanced} onChange={(e) => set({ advanced: e.target.value })} placeholder={meta.repos.length ? `{ "deployments": [{ "path": "/var/www/app", "repo": "${meta.repos[0]}" }] }` : '{ "thresholds": { "diskPercent": 85 } }'} />
         </label>
       </details>

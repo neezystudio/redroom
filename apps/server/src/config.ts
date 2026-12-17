@@ -28,6 +28,9 @@ const ssmConnector = z.object({
   credential: z.string().optional(),
 });
 
+/** A file path or a shell glob (`*` only) on the watched server. Left unquoted in the probe so globs expand. */
+const WATCH_PATH = /^\/[A-Za-z0-9._@+\/*-]+$/;
+
 const deployment = z.object({
   /** Directory of the deployed app on the server (a git checkout). */
   path: z.string(),
@@ -67,6 +70,11 @@ export const serverSchema = z.object({
   deployments: z.array(deployment).default([]),
   /** Directories where users upload files; any script file in them is treated as a web shell. */
   uploadDirs: z.array(z.string()).default([]),
+  /**
+   * Extra files to watch for changes, on top of DEFAULT_WATCH_FILES (passwd, sudoers, sshd_config, PAM,
+   * ld.so.preload, systemd units, nginx/apache...). Absolute paths; `*` globs allowed.
+   */
+  watchFiles: z.array(z.string().regex(WATCH_PATH, 'absolute path; only letters, digits, . _ - @ + / and *')).default([]),
   /** Admin addresses kept open on port 22 when isolating at host level (iptables). */
   adminCidrs: z.array(z.string()).default([]),
   thresholds: z

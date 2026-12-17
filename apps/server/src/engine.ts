@@ -2,8 +2,9 @@ import { SEVERITY_RANK, ATTACKS, type Incident, type Finding, type Severity, typ
 import type { ServerConfig, Env } from './config.js';
 import { id, now, type Db } from './db.js';
 import { connectorFor } from './connectors/index.js';
-import { buildProbe, parseProbe, type Snapshot } from './collectors/probe.js';
+import { buildProbe, parseProbe, watchList, type Snapshot } from './collectors/probe.js';
 import { detect, type Detected } from './detectors/index.js';
+import { adoptNewWatches } from './detectors/files.js';
 import type { Repos } from './repos.js';
 import type { Alerter } from './alerts/index.js';
 import { buildAnalysisInput, type Analyst, type AiEnv, type AnalysisResult } from './ai/index.js';
@@ -68,6 +69,7 @@ export class Engine {
         const r = await connector.exec(buildProbe(server), { timeoutMs: 120000 });
         if (!r.stdout.includes('@@REDROOM end')) throw new Error(`probe incomplete (exit ${r.code}): ${r.stderr.slice(0, 300)}`);
         snapshot = parseProbe(r.stdout);
+        snapshot.watched = watchList(server);
       } catch (e) {
         reachable = false;
         reason = (e as Error).message.slice(0, 300);
@@ -80,7 +82,13 @@ export class Engine {
         deployedCommitInRepo[d.path] = cfg && d.head ? await this.repos.containsCommit(cfg.repo, d.head, cfg.branch) : null;
       }
 
-      const baseline = this.baseline(serverId);
+      let baseline = this.baseline(serverId);
+      // File watching added to an existing baseline (upgrade, or new watchFiles): current state of the new files is normal.
+      const adopted = baseline && snapshot ? adoptNewWatches(baseline, snapshot) : null;
+      if (adopted) {
+        this.setBaseline(serverId, adopted, 'watch-files');
+        baseline = adopted;
+      }
       const detected = detect({ server, snapshot: snapshot ?? emptySnapshot(), baseline, deployedCommitInRepo, reachable, unreachableReason: reason });
 
       if (snapshot) {
@@ -357,6 +365,6 @@ function emptySnapshot(): Snapshot {
   return {
     takenAt: now(), privileged: true, host: { hostname: '', uptimeSince: '', cpus: 1, load1: 0, kernel: '' }, memPercent: null, disks: [],
     failedLogins: [], acceptedLogins: [], keys: [], rootUsers: [], sudoers: [], processes: [], suspiciousProcs: [], listening: [],
-    outbound: [], cron: [], deployments: [], uploadScripts: [], webshellHits: [], health: [],
+    outbound: [], cron: [], deployments: [], uploadScripts: [], webshellHits: [], files: null, health: [],
   };
 }

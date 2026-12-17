@@ -31,6 +31,7 @@
         }
       ],
       "uploadDirs": ["/var/www/api/public/uploads", "/var/www/api/storage/app/public"],
+      "watchFiles": ["/var/www/api/.env", "/etc/supervisor/conf.d/*"],
       "adminCidrs": []
     },
     {

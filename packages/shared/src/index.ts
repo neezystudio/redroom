@@ -17,6 +17,7 @@ export type AttackKind =
   | 'persistence'
   | 'backdoor-listener'
   | 'c2-traffic'
+  | 'config-tampering'
   | 'resource-exhaustion'
   | 'outage';
 
@@ -86,6 +87,11 @@ export const ATTACKS: Record<AttackKind, AttackInfo> = {
     kind: 'c2-traffic', title: 'Connection to a suspicious port', mitre: 'T1071',
     explain: 'Outbound connection to ports commonly used by mining pools or command-and-control servers.',
     suggested: ['snapshot', 'block-ip', 'isolate'],
+  },
+  'config-tampering': {
+    kind: 'config-tampering', title: 'System config file changed', mitre: 'T1556',
+    explain: 'A watched file (users, sudo rules, SSH or PAM config, ld.so.preload, boot services, shell profiles, web server config) changed, appeared or got unsafe permissions since the baseline. Attackers edit these to keep access or become root.',
+    suggested: ['snapshot', 'isolate'],
   },
   'resource-exhaustion': {
     kind: 'resource-exhaustion', title: 'Server out of resources',

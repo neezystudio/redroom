@@ -36,6 +36,10 @@ export function suggest(incident: Incident, knownGood: Record<string, string[]>,
     if (f.kind === 'web-shell' && str('file')) {
       add({ kind: 'quarantine-file', label: `Quarantine ${str('file')}`, params: { file: str('file')! }, why: f.title });
     }
+    // Only the preload file is safe to move away; moving sshd_config or PAM files would lock everyone out.
+    if (f.kind === 'config-tampering' && str('file') === '/etc/ld.so.preload') {
+      add({ kind: 'quarantine-file', label: 'Quarantine /etc/ld.so.preload', params: { file: '/etc/ld.so.preload' }, why: f.title });
+    }
     if ((f.kind === 'code-tampering' || f.kind === 'web-shell') && str('path')) {
       const path = str('path')!;
       const target = (knownGood[path] ?? []).find((c) => c !== deployed[path]) ?? (knownGood[path] ?? [])[0];

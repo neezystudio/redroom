@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const ATTACK_KINDS = [
   'brute-force', 'suspicious-login', 'unauthorized-key', 'privilege-escalation', 'web-shell', 'code-tampering',
-  'cryptominer', 'reverse-shell', 'persistence', 'backdoor-listener', 'c2-traffic', 'resource-exhaustion', 'outage',
+  'cryptominer', 'reverse-shell', 'persistence', 'backdoor-listener', 'c2-traffic', 'config-tampering', 'resource-exhaustion', 'outage',
   'benign', 'unknown',
 ] as const;
 

@@ -38,6 +38,7 @@ function probeOutput(extra: Partial<Record<string, string[]>> = {}): string {
     deploy: [`/var/www/app|${SHA}|`],
     uploads: [],
     webshell: [],
+    files: ['/etc/passwd|1111111111111111|644|root', '/etc/shadow|2222222222222222|640|root', '/etc/ssh/sshd_config|3333333333333333|644|root'],
     ...extra,
   };
   return Object.entries(sections).map(([k, v]) => `@@REDROOM ${k}\n${(v ?? []).join('\n')}`).join('\n') + '\n@@REDROOM end\n';

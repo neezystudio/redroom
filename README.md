@@ -13,9 +13,9 @@ It is a PWA: install it on your phone from the browser, and alerts arrive as pus
 | | |
 |---|---|
 | **Connects** | over SSH (key auth, host-key pinning) or **AWS Systems Manager** (no open ports). |
-| **Scans** | every few minutes with one read-only bash probe: logins and failed logins, SSH keys, root/sudo users, processes, listening ports, outbound connections, cron, deployed git commit and changed files, script files in upload folders, web-shell patterns, disk/memory/load, plus HTTP health checks. |
+| **Scans** | every few minutes with one read-only bash probe: logins and failed logins, SSH keys, root/sudo users, processes, listening ports, outbound connections, cron, deployed git commit and changed files, script files in upload folders, web-shell patterns, hashes and permissions of system config files, disk/memory/load, plus HTTP health checks. |
 | **Reads your repos** | keeps read-only mirrors of your backend repositories, so it knows whether the code running on a server is a commit your repo knows, and which commits were seen running clean. |
-| **Classifies** | findings into attack kinds mapped to MITRE ATT&CK: SSH brute force, suspicious login, unauthorized key, privilege escalation, web shell, code tampering, cryptominer, reverse shell, persistence, backdoor listener, C2 traffic, resource exhaustion, outage. |
+| **Classifies** | findings into attack kinds mapped to MITRE ATT&CK: SSH brute force, suspicious login, unauthorized key, privilege escalation, web shell, code tampering, cryptominer, reverse shell, persistence, backdoor listener, C2 traffic, config tampering, resource exhaustion, outage. |
 | **Alerts & reports** | web push (PWA), **WhatsApp / Facebook Messenger / Signal via CallMeBot**, Slack, Telegram, or any webhook. Alerts fire when an incident opens or escalates; a daily report summarises every server. |
 | **Responds** | with planned actions you approve (password re-entry). Every action saves evidence first, and an audit log keeps who did what. |
 | **AI analyst (optional)** | Claude, Gemini, or any OpenAI-compatible model (including a local one) reads the incident and explains what is going on, how they likely got in, and what to do first. It can only suggest. |
@@ -74,6 +74,7 @@ Credentials added in the app are encrypted (AES-256-GCM) in the database with `R
 | `aws` | Enables EBS evidence snapshots, and network isolation through `quarantineSecurityGroupId` (a group with no inbound rules). |
 | `deployments` | Git checkouts on the server: `path`, `repo`, `branch`, `owner`, `postRollback` commands, and `ignore` paths that change at runtime. |
 | `uploadDirs` | Folders that should never contain scripts. |
+| `watchFiles` | Extra files to watch (absolute paths, `*` globs), e.g. `/opt/app/.env`. Always watched: passwd/shadow/group, sudoers(.d), sshd_config(.d), PAM, `/etc/ld.so.preload`, `rc.local`, `/etc/systemd/system` units, shell profiles, `/etc/hosts`, nginx/apache config. A change, new file, removal, unsafe mode or non-root owner raises a *config tampering* finding; after a planned change, accept a new baseline. |
 | `adminCidrs` | Addresses kept open on port 22 when isolating with the host firewall (no AWS). |
 | `healthChecks` | URLs checked from the Redroom host. |
 
@@ -138,7 +139,6 @@ Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
 - Multiple users with roles, and TOTP
 - Agent mode (outbound-only push from servers)
-- File integrity for config files (`/etc/passwd`, `sshd_config`, nginx)
 - Pipeline-based rollback (trigger GitHub/GitLab deploy jobs)
 - More detectors (SQL injection in access logs, unusual outbound volume)
 

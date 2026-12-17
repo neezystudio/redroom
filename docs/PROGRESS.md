@@ -9,7 +9,8 @@ Licence: Apache-2.0. Stack: TypeScript, npm workspaces (`apps/server`, `apps/web
   - Connectors: SSH (key auth, optional host-key pinning) and AWS SSM (`AWS-RunShellScript`).
   - Read-only bash probe (`src/collectors/probe.ts`): logins/failed logins, SSH keys, root/sudo users, processes, suspicious command lines, listening ports, outbound connections, cron, deployed git commit + changed files, scripts in upload folders, web-shell patterns, disk/memory/load. Plus HTTP health checks from Redroom.
   - Baseline: first good scan = "normal"; "Accept latest scan as baseline" in the UI (password).
-  - Detectors (`src/detectors/index.ts`), 13 attack kinds with MITRE ids: brute force, suspicious login, unauthorized key, privilege escalation, web shell, code tampering, cryptominer, reverse shell, persistence (cron), backdoor listener, C2 traffic, resource exhaustion, outage.
+  - Detectors (`src/detectors/index.ts`), 14 attack kinds with MITRE ids: brute force, suspicious login, unauthorized key, privilege escalation, web shell, code tampering, cryptominer, reverse shell, persistence (cron), backdoor listener, C2 traffic, config tampering, resource exhaustion, outage.
+  - **Config file integrity** (`src/detectors/files.ts`): the probe hashes (sha256 prefix), mode and owner of passwd/shadow/group, sudoers(.d), sshd_config(.d), PAM, ld.so.preload, rc.local, /etc/systemd/system units, shell profiles, /etc/hosts, nginx/apache config, plus per-server `watchFiles`. Per-file severity (PAM and ld.so.preload critical). Baseline-free rules: ld.so.preload in use, world-readable shadow, non-root owner of auth files. Baselines from before this, or new `watchFiles` patterns, adopt the current state instead of alerting. /etc/init.d is left out on purpose (changes on package upgrades).
   - Incidents: findings grouped per server, severity only goes up while open, timeline, notes, statuses.
   - Repos (`src/repos.ts`): read-only bare mirrors; "deployed commit not in repo" check; known-good commits = running on clean scans.
   - Actions (`src/actions/`), planned → shown → password → re-planned server-side → run as root, evidence first:
@@ -20,7 +21,7 @@ Licence: Apache-2.0. Stack: TypeScript, npm workspaces (`apps/server`, `apps/web
   - **Setup in the app**: encrypted credential vault (SSH key, SSH password, AWS IAM key with optional assume-role), provider list (AWS, GCP, Azure, DigitalOcean, Hetzner, Linode, Vultr, Oracle, other), add/edit/remove servers, test connection with host-key pinning. Config-file servers stay read-only and can reference vault credentials.
   - Security: scrypt admin login, 12 h httpOnly SameSite=Strict session, CSRF header, rate limits, CSP, audit log.
 - **PWA** (`apps/web`, React + Vite + vite-plugin-pwa): login, overview (incidents + servers, scan now), incident page (attack explanations, AI analysis, suggested actions, findings, actions taken, timeline), server page (host, keys, logins, ports, deploy history with rollback, baseline), settings (push on this device, test alert, report now).
-- **Tests**: 22 vitest tests (vault, server registry, probe incl. a real read-only run, detectors, action parameter validation, redaction, AI schema, CallMeBot). Type-check + build pass; local smoke test of login/CSRF/step-up/PWA passed.
+- **Tests**: 30 vitest tests (vault, server registry, probe incl. a real read-only run, detectors, config file integrity, action parameter validation, redaction, AI schema, CallMeBot). Type-check + build pass; local smoke test of login/CSRF/step-up/PWA passed.
 
 ## Not done yet / next steps
 
@@ -31,7 +32,7 @@ Licence: Apache-2.0. Stack: TypeScript, npm workspaces (`apps/server`, `apps/web
 5. Watch the first few scans, tune false positives, accept a fresh baseline.
 6. Test each action on a throwaway server before relying on it (especially isolate and rollback).
 7. GitHub: enable private vulnerability reporting (Security tab). CI (`.github/workflows/ci.yml`: typecheck, tests, build on Node 22 and 24) is in place.
-8. Roadmap: multi-user + TOTP, agent mode (outbound-only), config-file integrity, pipeline-based rollback, access-log detectors.
+8. Roadmap: multi-user + TOTP, agent mode (outbound-only), pipeline-based rollback, access-log detectors.
 
 ## Run locally
 

@@ -108,6 +108,7 @@ export function buildAnalysisInput(
         deployments: snapshot.deployments.map((d) => ({ path: d.path, head: d.head, changedFiles: d.dirty.slice(0, 20) })),
         uploadScripts: snapshot.uploadScripts,
         webshellHits: snapshot.webshellHits,
+        watchedFiles: (snapshot.files ?? []).slice(0, 60).map((f) => `${f.path} ${f.mode} ${f.owner}`),
       }
     : null;
   return redact(

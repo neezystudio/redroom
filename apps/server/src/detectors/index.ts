@@ -1,6 +1,7 @@
 import type { AttackKind, Severity } from '@redroom/shared';
 import type { ServerConfig } from '../config.js';
 import { hostOf, portOf, type Snapshot } from '../collectors/probe.js';
+import { detectFiles } from './files.js';
 
 export interface Detected {
   kind: AttackKind;
@@ -243,6 +244,9 @@ export function detect(ctx: DetectContext): Detected[] {
       evidence: { file: f }, fingerprint: `webshell:pattern:${f}`,
     });
   }
+
+  // --- config file integrity
+  out.push(...detectFiles(s, b));
 
   // --- resources
   for (const d of s.disks) {
