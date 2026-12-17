@@ -1,6 +1,7 @@
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
+import { loadCallMeBot, type CallMeBotConfig } from './alerts/callmebot.js';
 
 const sshConnector = z.object({
   type: z.literal('ssh'),
@@ -99,6 +100,11 @@ export interface Env {
   telegram: { token: string; chatId: string } | null;
   genericWebhookUrl: string | null;
   scanIntervalSeconds: number;
+  callmebot: CallMeBotConfig;
+  /** Only alerts at or above this severity go to CallMeBot (WhatsApp/Messenger/Signal), to stay under its rate limits. */
+  callmebotMinSeverity: 'info' | 'low' | 'medium' | 'high' | 'critical';
+  /** Hour of day (0-23, server local time) for the daily report; null = no daily report. */
+  reportHour: number | null;
 }
 
 export function loadEnv(): Env {
@@ -122,6 +128,9 @@ export function loadEnv(): Env {
     telegram: e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_CHAT_ID ? { token: e.TELEGRAM_BOT_TOKEN, chatId: e.TELEGRAM_CHAT_ID } : null,
     genericWebhookUrl: e.GENERIC_WEBHOOK_URL || null,
     scanIntervalSeconds: Math.max(30, Number(e.SCAN_INTERVAL_SECONDS ?? 300)),
+    callmebot: loadCallMeBot(e),
+    callmebotMinSeverity: (['info', 'low', 'medium', 'high', 'critical'].includes(e.CALLMEBOT_MIN_SEVERITY ?? '') ? e.CALLMEBOT_MIN_SEVERITY : 'medium') as Env['callmebotMinSeverity'],
+    reportHour: e.REPORT_HOUR === undefined || e.REPORT_HOUR === '' ? 8 : e.REPORT_HOUR === 'off' ? null : Math.min(23, Math.max(0, Number(e.REPORT_HOUR))),
   };
 }
 

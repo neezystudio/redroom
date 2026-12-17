@@ -35,15 +35,26 @@ export function Settings({ meta }: { meta: Meta | null }) {
     }
   };
 
+  const report = async () => {
+    try {
+      const r = await api.post<Record<string, string>>('/api/reports/send-now');
+      setMsg(Object.keys(r).length ? Object.entries(r).map(([k, v]) => `${k}: ${v}`).join(' · ') : 'No report channels configured.');
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+
   return (
     <>
       <h2>Settings</h2>
       <section className="card">
         <h3>Alerts</h3>
         <p className="small">Channels on the server: {meta?.channels.length ? meta.channels.join(', ') : 'none'}</p>
+        <p className="small muted">WhatsApp, Messenger and Signal go through CallMeBot (keys in the server's .env). They get medium+ alerts and the daily report.</p>
         <div className="row wrap">
           <button className="primary" onClick={enablePush}>Get alerts on this device</button>
           <button onClick={test}>Send a test alert</button>
+          <button onClick={report}>Send the daily report now</button>
         </div>
         {msg && <p className="small">{msg}</p>}
       </section>

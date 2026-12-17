@@ -235,7 +235,8 @@ export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; e
     return { ok: true };
   });
 
-  app.post('/api/push/test', async (req) => alerter.send({ title: 'Redroom test alert', body: `Sent by ${req.user}. If you see this, alerts work.`, severity: 'info' }));
+  // Test goes through report() so it reaches every channel, CallMeBot included (alerts below CALLMEBOT_MIN_SEVERITY skip it).
+  app.post('/api/push/test', async (req) => alerter.report('Redroom test alert', `Sent by ${req.user}. If you see this, alerts work.`));
 
   app.get('/api/audit', async () => db.all('SELECT at, actor, event, detail FROM audit ORDER BY at DESC LIMIT 200'));
 }

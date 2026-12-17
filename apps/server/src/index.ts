@@ -11,6 +11,7 @@ import { Alerter } from './alerts/index.js';
 import { Engine } from './engine.js';
 import { registerRoutes } from './routes.js';
 import { createAnalyst, loadAiEnv } from './ai/index.js';
+import { dailyReport } from './reports.js';
 
 const env = loadEnv();
 const config = loadConfig(env.configFile);
@@ -39,6 +40,12 @@ app.setErrorHandler((error, _req, reply) => {
 });
 
 registerRoutes(app, { env, db, engine, repos, alerter, analyst });
+
+app.post('/api/reports/send-now', async (req) => {
+  if (!req.user) throw Object.assign(new Error('login required'), { statusCode: 401 });
+  const r = dailyReport(engine, db, env.publicUrl);
+  return alerter.report(r.title, r.text);
+});
 
 // Serve the built PWA.
 const here = dirname(fileURLToPath(import.meta.url));
@@ -72,3 +79,15 @@ const tick = async () => {
 };
 setTimeout(tick, 5000);
 setInterval(tick, env.scanIntervalSeconds * 1000);
+
+// Daily report at REPORT_HOUR (server local time), once per day even across restarts.
+if (env.reportHour !== null) {
+  setInterval(() => {
+    const d = new Date();
+    const today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    if (d.getHours() !== env.reportHour || db.kvGet('daily-report') === today) return;
+    db.kvSet('daily-report', today);
+    const r = dailyReport(engine, db, env.publicUrl);
+    alerter.report(r.title, r.text).catch((e) => app.log.error(e, 'daily report failed'));
+  }, 60 * 1000);
+}

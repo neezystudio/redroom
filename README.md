@@ -16,7 +16,7 @@ It is a PWA: install it on your phone from the browser, and alerts arrive as pus
 | **Scans** | every few minutes with one read-only bash probe: logins and failed logins, SSH keys, root/sudo users, processes, listening ports, outbound connections, cron, deployed git commit and changed files, script files in upload folders, web-shell patterns, disk/memory/load, plus HTTP health checks. |
 | **Reads your repos** | keeps read-only mirrors of your backend repositories, so it knows whether the code running on a server is a commit your repo knows, and which commits were seen running clean. |
 | **Classifies** | findings into attack kinds mapped to MITRE ATT&CK: SSH brute force, suspicious login, unauthorized key, privilege escalation, web shell, code tampering, cryptominer, reverse shell, persistence, backdoor listener, C2 traffic, resource exhaustion, outage. |
-| **Alerts** | web push (PWA), Slack, Telegram, or any webhook. Alerts fire when an incident opens or escalates. |
+| **Alerts & reports** | web push (PWA), **WhatsApp / Facebook Messenger / Signal via CallMeBot**, Slack, Telegram, or any webhook. Alerts fire when an incident opens or escalates; a daily report summarises every server. |
 | **Responds** | with planned actions you approve (password re-entry). Every action saves evidence first, and an audit log keeps who did what. |
 | **AI analyst (optional)** | Claude, Gemini, or any OpenAI-compatible model (including a local one) reads the incident and explains what is going on, how they likely got in, and what to do first. It can only suggest. |
 
@@ -80,6 +80,16 @@ Use two profiles: a read-only one for scanning, and a responder profile for acti
 
 - Scan: `ssm:SendCommand` (document `AWS-RunShellScript`, on the tagged instances only), `ssm:GetCommandInvocation`.
 - Respond: the above, plus `ec2:DescribeInstances`, `ec2:CreateSnapshot`, `ec2:CreateTags`, and `ec2:ModifyInstanceAttribute` (for isolation).
+
+## WhatsApp, Messenger and Signal (CallMeBot)
+
+[CallMeBot](https://www.callmebot.com) sends free messages to **your own** WhatsApp, Facebook Messenger or Signal.
+
+1. From your phone, message the CallMeBot bot as described on their site for each app you want. It replies with an API key.
+2. Put the keys in `.env` (`CALLMEBOT_WHATSAPP_PHONE` + `CALLMEBOT_WHATSAPP_APIKEY`, `CALLMEBOT_FACEBOOK_APIKEY`, `CALLMEBOT_SIGNAL_PHONE` + `CALLMEBOT_SIGNAL_APIKEY`).
+3. In the app: Settings → *Send a test alert*.
+
+CallMeBot is rate limited, so Redroom sends one message at a time, splits long reports, and only forwards alerts at `CALLMEBOT_MIN_SEVERITY` (default `medium`) or above. The daily report goes out at `REPORT_HOUR` (default 08:00, Redroom host time); *Send the daily report now* triggers it on demand. API keys are never logged.
 
 ## AI analyst
 

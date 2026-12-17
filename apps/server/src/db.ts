@@ -60,6 +60,10 @@ CREATE TABLE IF NOT EXISTS ai_analyses (
 );
 CREATE INDEX IF NOT EXISTS ai_incident ON ai_analyses(incident_id, at);
 
+CREATE TABLE IF NOT EXISTS kv (
+  key TEXT PRIMARY KEY, value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS audit (
   id TEXT PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, event TEXT NOT NULL, detail TEXT NOT NULL
 );
@@ -96,6 +100,14 @@ export class Db {
       this.sql.exec('ROLLBACK');
       throw e;
     }
+  }
+
+  kvGet(key: string): string | null {
+    return this.get<{ value: string }>('SELECT value FROM kv WHERE key = ?', key)?.value ?? null;
+  }
+
+  kvSet(key: string, value: string): void {
+    this.run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value);
   }
 
   audit(actor: string, event: string, detail: unknown): void {

@@ -1,5 +1,6 @@
 import webpush from 'web-push';
-import type { Severity } from '@redroom/shared';
+import { SEVERITY_RANK, type Severity } from '@redroom/shared';
+import { CallMeBot } from './callmebot.js';
 import type { Env } from '../config.js';
 import { now, type Db } from '../db.js';
 
@@ -15,8 +16,11 @@ const EMOJI: Record<Severity, string> = { info: 'ℹ️', low: '🟢', medium: '
 
 /** Fans one alert out to every configured channel. A failing channel never blocks the others. */
 export class Alerter {
+  private readonly callmebot: CallMeBot;
+
   constructor(private readonly env: Env, private readonly db: Db) {
     if (env.vapid) webpush.setVapidDetails(env.vapid.subject, env.vapid.publicKey, env.vapid.privateKey);
+    this.callmebot = new CallMeBot(env.callmebot);
   }
 
   channels(): string[] {
@@ -25,7 +29,31 @@ export class Alerter {
       this.env.slackWebhookUrl ? 'slack' : null,
       this.env.telegram ? 'telegram' : null,
       this.env.genericWebhookUrl ? 'webhook' : null,
+      ...this.callmebot.channels(),
     ].filter((c): c is string => c !== null);
+  }
+
+  /**
+   * A longer text report (daily summary, incident summary). Goes to the chat channels (CallMeBot, Slack,
+   * Telegram, webhook); push gets a one-line pointer.
+   */
+  async report(title: string, text: string): Promise<Record<string, string>> {
+    const results: Record<string, string> = {};
+    const jobs: [string, Promise<unknown>][] = [];
+    if (this.env.slackWebhookUrl) jobs.push(['slack', post(this.env.slackWebhookUrl, { text: `*${title}*\n${text}` })]);
+    if (this.env.telegram) {
+      const t = this.env.telegram;
+      jobs.push(['telegram', post(`https://api.telegram.org/bot${t.token}/sendMessage`, { chat_id: t.chatId, text: `${title}\n${text}`, disable_web_page_preview: true })]);
+    }
+    if (this.env.genericWebhookUrl) jobs.push(['webhook', post(this.env.genericWebhookUrl, { source: 'redroom', type: 'report', at: now(), title, text })]);
+    if (this.env.vapid) jobs.push(['web-push', this.push({ title, body: text.split('\n').slice(0, 3).join('\n'), severity: 'info' }, this.env.publicUrl)]);
+    const settled = await Promise.allSettled(jobs.map(([, p]) => p));
+    settled.forEach((r, i) => {
+      results[jobs[i]![0]] = r.status === 'fulfilled' ? 'sent' : `failed: ${String((r.reason as Error)?.message ?? r.reason).slice(0, 200)}`;
+    });
+    Object.assign(results, await this.callmebot.send(`${title}\n${text}`));
+    this.db.audit('redroom', 'report', { title, results });
+    return results;
   }
 
   async send(alert: Alert): Promise<Record<string, string>> {
@@ -41,6 +69,9 @@ export class Alerter {
       const name = jobs[i]![0];
       results[name] = r.status === 'fulfilled' ? 'sent' : `failed: ${String((r.reason as Error)?.message ?? r.reason).slice(0, 200)}`;
     });
+    if (SEVERITY_RANK[alert.severity] >= SEVERITY_RANK[this.env.callmebotMinSeverity]) {
+      Object.assign(results, await this.callmebot.send(`${EMOJI[alert.severity]} ${alert.title}\n${alert.body}\n${link}`));
+    }
     this.db.audit('redroom', 'alert', { ...alert, results });
     return results;
   }
