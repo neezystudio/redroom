@@ -44,6 +44,11 @@ export class Sessions {
     return r.username;
   }
 
+  /** Logs out every other session (after a security change). */
+  destroyOthers(token: string | undefined): void {
+    this.db.run('DELETE FROM sessions WHERE token_hash != ?', token ? sha(token) : '');
+  }
+
   destroy(token: string | undefined): void {
     if (token) this.db.run('DELETE FROM sessions WHERE token_hash = ?', sha(token));
   }

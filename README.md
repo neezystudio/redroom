@@ -122,6 +122,7 @@ Redroom holds the keys to your servers, so treat its host as the most sensitive 
 - Keep it off the public internet: VPN, Tailscale, or an identity-aware proxy in front.
 - Stored credentials are encrypted with `REDROOM_SECRET_KEY`. Testing a connection needs your password, because it sends a stored credential to the host you name (a password credential is revealed to that host; prefer keys).
 - Single admin login (scrypt), 12-hour httpOnly SameSite=Strict session, CSRF header on every change, login rate limit.
+- Two-factor login (TOTP, any authenticator app): turn it on in *Settings*. The secret is encrypted with the vault key, each code works once, and ten single-use recovery codes are shown at enrolment (only hashes are kept). Turning it on or off logs out every other session; turning it off needs the password and a current code. Locked out? On the Redroom host: `npm run reset-2fa` (turns it off and logs everyone out).
 - Every action is re-planned on the server and needs your password again. Parameters are validated and shell-quoted, so nothing read from a server is ever executed.
 - Actions save evidence before changing anything (`/var/lib/redroom/evidence/` on the server, EBS snapshots on AWS). Files are quarantined, never deleted.
 - Rollback refuses commits that are not on the deployment's branch and warns about commits never seen running clean. Database migrations are not rolled back.
@@ -137,7 +138,7 @@ Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
 ## Roadmap
 
-- Multiple users with roles, and TOTP
+- Multiple users with roles
 - Agent mode (outbound-only push from servers)
 - Pipeline-based rollback (trigger GitHub/GitLab deploy jobs)
 - More detectors (SQL injection in access logs, unusual outbound volume)

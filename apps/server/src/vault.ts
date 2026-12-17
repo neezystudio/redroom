@@ -58,7 +58,7 @@ export class Vault {
     const { detail, publicKey } = describeSecret({ kind, data } as Secret);
     const id = newId();
     this.db.run('INSERT INTO credentials (id, name, kind, detail, public_key, data, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      id, name, kind, detail, publicKey, this.encrypt(JSON.stringify(data), id), now(), actor);
+      id, name, kind, detail, publicKey, this.seal(JSON.stringify(data), id), now(), actor);
     this.db.audit(actor, 'credential-add', { id, name, kind, detail });
     return { id, name, kind, detail, publicKey, usedBy: [], createdAt: now() };
   }
@@ -78,7 +78,7 @@ export class Vault {
   secret(ref: string): Secret {
     const r = this.db.get<Row>('SELECT * FROM credentials WHERE id = ? OR name = ?', ref, ref);
     if (!r) throw new Error(`credential "${ref}" not found`);
-    return { kind: r.kind as CredentialKind, data: JSON.parse(this.decrypt(r.data, r.id)) } as Secret;
+    return { kind: r.kind as CredentialKind, data: JSON.parse(this.open(r.data, r.id)) } as Secret;
   }
 
   remove(ref: string, actor: string): void {
@@ -88,7 +88,8 @@ export class Vault {
     this.db.audit(actor, 'credential-delete', c);
   }
 
-  private encrypt(plain: string, aad: string): string {
+  /** Encrypts any value with the vault key; aad binds it to its purpose/row. */
+  seal(plain: string, aad: string): string {
     const iv = randomBytes(12);
     const c = createCipheriv('aes-256-gcm', this.key, iv);
     c.setAAD(Buffer.from(aad));
@@ -96,16 +97,16 @@ export class Vault {
     return ['v1', iv.toString('base64'), c.getAuthTag().toString('base64'), ct.toString('base64')].join(':');
   }
 
-  private decrypt(blob: string, aad: string): string {
+  open(blob: string, aad: string): string {
     const [v, iv, tag, ct] = blob.split(':');
-    if (v !== 'v1' || !iv || !tag || !ct) throw new Error('credential data is damaged');
+    if (v !== 'v1' || !iv || !tag || !ct) throw new Error('encrypted data is damaged');
     const d = createDecipheriv('aes-256-gcm', this.key, Buffer.from(iv, 'base64'));
     d.setAAD(Buffer.from(aad));
     d.setAuthTag(Buffer.from(tag, 'base64'));
     try {
       return Buffer.concat([d.update(Buffer.from(ct, 'base64')), d.final()]).toString('utf8');
     } catch {
-      throw new Error('cannot decrypt credential: REDROOM_SECRET_KEY (or data/vault.key) changed since it was saved');
+      throw new Error('cannot decrypt: REDROOM_SECRET_KEY (or data/vault.key) changed since it was saved');
     }
   }
 }

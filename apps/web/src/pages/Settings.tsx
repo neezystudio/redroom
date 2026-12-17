@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import type { Meta } from '../App';
+import { TwoFactorCard } from '../components/TwoFactorCard';
 
 function urlBase64ToUint8Array(b64: string): Uint8Array {
   const padding = '='.repeat((4 - (b64.length % 4)) % 4);
@@ -47,6 +48,7 @@ export function Settings({ meta }: { meta: Meta | null }) {
   return (
     <>
       <h2>Settings</h2>
+      <TwoFactorCard />
       <section className="card">
         <h3>Alerts</h3>
         <p className="small">Channels on the server: {meta?.channels.length ? meta.channels.join(', ') : 'none'}</p>

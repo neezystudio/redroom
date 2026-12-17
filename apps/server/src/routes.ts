@@ -13,6 +13,8 @@ import { CREDENTIAL_KINDS, PROVIDERS, type ConnectionTest, type CredentialKind }
 import type { Vault } from './vault.js';
 import type { ServerRegistry } from './servers.js';
 import type { ServerConfig } from './config.js';
+import type { TwoFactor } from './totp.js';
+import { randomBytes } from 'node:crypto';
 import { execute, plan, type ActionContext } from './actions/index.js';
 import { suggest } from './suggestions.js';
 
@@ -25,8 +27,11 @@ declare module 'fastify' {
   }
 }
 
-export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; engine: Engine; repos: Repos; alerter: Alerter; analyst: Analyst | null; vault: Vault; registry: ServerRegistry }): void {
-  const { env, db, engine, repos, alerter, analyst, vault, registry } = deps;
+export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; engine: Engine; repos: Repos; alerter: Alerter; analyst: Analyst | null; vault: Vault; registry: ServerRegistry; twoFactor: TwoFactor }): void {
+  const { env, db, engine, repos, alerter, analyst, vault, registry, twoFactor } = deps;
+  const codeLimiter = new Limiter(10, 15 * 60 * 1000);
+  // Password accepted, waiting for the second factor: ticket -> user. Short-lived, in memory, 5 tries each.
+  const tickets = new Map<string, { user: string; until: number; tries: number }>();
   const sessions = new Sessions(db);
   const loginLimiter = new Limiter(5, 15 * 60 * 1000);
   const stepUpLimiter = new Limiter(10, 15 * 60 * 1000);
@@ -38,7 +43,7 @@ export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; e
     req.user = sessions.user(req.cookies[COOKIE]);
     // CSRF: state-changing calls must carry a custom header, which browsers never send cross-site without CORS.
     if (req.method !== 'GET' && req.headers['x-redroom'] !== '1') return reply.code(403).send({ error: 'missing x-redroom header' });
-    if (!req.user && req.url !== '/api/login' && req.url !== '/api/meta') return reply.code(401).send({ error: 'login required' });
+    if (!req.user && req.url !== '/api/login' && req.url !== '/api/login/2fa' && req.url !== '/api/meta') return reply.code(401).send({ error: 'login required' });
   });
 
   const stepUp = async (req: FastifyRequest, reply: FastifyReply, password: string | undefined): Promise<boolean> => {
@@ -66,11 +71,85 @@ export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; e
     const body = z.object({ username: z.string(), password: z.string() }).parse(req.body);
     if (!loginLimiter.allow(req.ip)) return reply.code(429).send({ error: 'too many attempts, wait 15 minutes' });
     const ok = env.adminPasswordHash !== '' && body.username === env.adminUser && (await verifyPassword(body.password, env.adminPasswordHash));
-    db.audit(body.username, ok ? 'login' : 'login-failed', { ip: req.ip });
-    if (!ok) return reply.code(401).send({ error: 'wrong username or password' });
-    const token = sessions.create(body.username);
-    reply.setCookie(COOKIE, token, { httpOnly: true, sameSite: 'strict', secure, path: '/', maxAge: 12 * 3600 });
+    if (!ok) {
+      db.audit(body.username, 'login-failed', { ip: req.ip });
+      return reply.code(401).send({ error: 'wrong username or password' });
+    }
+    if (twoFactor.enabled()) {
+      const ticket = randomBytes(24).toString('base64url');
+      const t = Date.now();
+      for (const [k, v] of tickets) if (v.until < t) tickets.delete(k);
+      tickets.set(ticket, { user: body.username, until: t + 5 * 60 * 1000, tries: 0 });
+      db.audit(body.username, 'login-password-ok', { ip: req.ip });
+      return { twoFactor: true, ticket };
+    }
+    db.audit(body.username, 'login', { ip: req.ip });
+    startSession(reply, body.username);
     return { user: body.username };
+  });
+
+  app.post('/api/login/2fa', async (req, reply) => {
+    const body = z.object({ ticket: z.string(), code: z.string().max(40) }).parse(req.body);
+    if (!codeLimiter.allow(req.ip)) return reply.code(429).send({ error: 'too many attempts, wait 15 minutes' });
+    const t = tickets.get(body.ticket);
+    if (!t || t.until < Date.now()) {
+      tickets.delete(body.ticket);
+      return reply.code(401).send({ error: 'sign-in expired; enter your password again', restart: true });
+    }
+    const how = twoFactor.verify(body.code, t.user);
+    if (!how) {
+      t.tries += 1;
+      if (t.tries >= 5) tickets.delete(body.ticket);
+      db.audit(t.user, 'login-2fa-failed', { ip: req.ip });
+      return reply.code(401).send({ error: t.tries >= 5 ? 'too many wrong codes; enter your password again' : 'wrong code', ...(t.tries >= 5 ? { restart: true } : {}) });
+    }
+    tickets.delete(body.ticket);
+    db.audit(t.user, 'login', { ip: req.ip, secondFactor: how });
+    startSession(reply, t.user);
+    return { user: t.user, ...(how === 'recovery' ? { recoveryLeft: twoFactor.status().recoveryLeft } : {}) };
+  });
+
+  function startSession(reply: FastifyReply, user: string): void {
+    const token = sessions.create(user);
+    reply.setCookie(COOKIE, token, { httpOnly: true, sameSite: 'strict', secure, path: '/', maxAge: 12 * 3600 });
+  }
+
+  // ------------------------------------------------------------------ two-factor settings
+  app.get('/api/2fa', async () => twoFactor.status());
+
+  app.post('/api/2fa/setup', async (req, reply) => {
+    const { password } = z.object({ password: z.string().optional() }).parse(req.body ?? {});
+    if (!(await stepUp(req, reply, password))) return;
+    if (twoFactor.enabled()) return reply.code(409).send({ error: 'two-factor login is already on; turn it off first to change phones' });
+    return twoFactor.begin(req.user!);
+  });
+
+  app.post('/api/2fa/enable', async (req, reply) => {
+    const { code } = z.object({ code: z.string().max(20) }).parse(req.body);
+    if (!codeLimiter.allow(req.user ?? req.ip)) return reply.code(429).send({ error: 'too many attempts, wait 15 minutes' });
+    const recoveryCodes = twoFactor.confirm(code, req.user!);
+    sessions.destroyOthers(req.cookies[COOKIE]);
+    return { recoveryCodes };
+  });
+
+  const passwordAndCode = z.object({ password: z.string().optional(), code: z.string().max(40) });
+
+  app.post('/api/2fa/disable', async (req, reply) => {
+    const body = passwordAndCode.parse(req.body);
+    if (!(await stepUp(req, reply, body.password))) return;
+    if (!codeLimiter.allow(req.user ?? req.ip)) return reply.code(429).send({ error: 'too many attempts, wait 15 minutes' });
+    if (!twoFactor.verify(body.code, req.user!)) return reply.code(403).send({ error: 'wrong code' });
+    twoFactor.disable(req.user!);
+    sessions.destroyOthers(req.cookies[COOKIE]);
+    return { ok: true };
+  });
+
+  app.post('/api/2fa/recovery-codes', async (req, reply) => {
+    const body = passwordAndCode.parse(req.body);
+    if (!(await stepUp(req, reply, body.password))) return;
+    if (!codeLimiter.allow(req.user ?? req.ip)) return reply.code(429).send({ error: 'too many attempts, wait 15 minutes' });
+    if (!twoFactor.verify(body.code, req.user!)) return reply.code(403).send({ error: 'wrong code' });
+    return { recoveryCodes: twoFactor.newRecoveryCodes(req.user!) };
   });
 
   app.post('/api/logout', async (req, reply) => {

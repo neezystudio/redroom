@@ -12,7 +12,8 @@
     "test": "npm run test -w @redroom/server",
     "typecheck": "npm run build -w @redroom/shared && npm run typecheck --workspaces --if-present",
     "hash-password": "npm run hash-password -w @redroom/server --",
-    "vapid": "npm run vapid -w @redroom/server"
+    "vapid": "npm run vapid -w @redroom/server",
+    "reset-2fa": "npm run reset-2fa -w @redroom/server"
   },
   "engines": { "node": ">=22.13" }
 }
