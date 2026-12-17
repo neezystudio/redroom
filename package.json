@@ -10,7 +10,7 @@
     "build": "npm run build -w @redroom/shared && npm run build -w @redroom/web && npm run build -w @redroom/server",
     "start": "npm run start -w @redroom/server",
     "test": "npm run test -w @redroom/server",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run build -w @redroom/shared && npm run typecheck --workspaces --if-present",
     "hash-password": "npm run hash-password -w @redroom/server --",
     "vapid": "npm run vapid -w @redroom/server"
   },

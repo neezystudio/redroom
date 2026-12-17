@@ -30,7 +30,7 @@ Licence: Apache-2.0. Stack: TypeScript, npm workspaces (`apps/server`, `apps/web
 4. AWS: create two IAM profiles (scan: SSM send/get on tagged instances; responder: + EC2 describe/snapshot/tags/modify-attribute) and a quarantine security group.
 5. Watch the first few scans, tune false positives, accept a fresh baseline.
 6. Test each action on a throwaway server before relying on it (especially isolate and rollback).
-7. GitHub: enable private vulnerability reporting (Security tab); add CI (typecheck + tests on push).
+7. GitHub: enable private vulnerability reporting (Security tab). CI (`.github/workflows/ci.yml`: typecheck, tests, build on Node 22 and 24) is in place.
 8. Roadmap: multi-user + TOTP, agent mode (outbound-only), config-file integrity, pipeline-based rollback, access-log detectors.
 
 ## Run locally
