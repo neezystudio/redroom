@@ -26,6 +26,9 @@ Licence: Apache-2.0. Stack: TypeScript, npm workspaces (`apps/server`, `apps/web
 
 ## Not done yet / next steps
 
+Step-by-step for AWS, Claude and GitLab: [SETUP-AWS-CLAUDE-GITLAB.md](SETUP-AWS-CLAUDE-GITLAB.md).
+
+
 1. **First real run**: pick a small separate machine for Redroom (never a watched server), behind Tailscale or a VPN, with HTTPS.
 2. Fill `.env` there: `REDROOM_SECRET_KEY`, admin hash (`npm run hash-password`), VAPID keys (`npm run vapid`), CallMeBot keys, optional AI key.
 3. Add one server first, in the app (Setup) or in `redroom.config.json` (SSM preferred on AWS; SSH user with passwordless sudo elsewhere). Pin the SSH host key.

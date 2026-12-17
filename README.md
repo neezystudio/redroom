@@ -56,6 +56,8 @@ For development: `npm run dev` (API on :7341, PWA with hot reload on :5173).
 
 Put Redroom behind HTTPS (Caddy, nginx, Cloudflare Tunnel, Tailscale) before using it from your phone. Push notifications need HTTPS.
 
+Step-by-step for AWS (SSM, IAM policy, quarantine group), the Claude API key and GitLab deploy keys: [docs/SETUP-AWS-CLAUDE-GITLAB.md](docs/SETUP-AWS-CLAUDE-GITLAB.md).
+
 ## Configuration
 
 There are two ways to add servers, and they can be mixed:
