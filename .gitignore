@@ -11,3 +11,8 @@ redroom.config.json
 id_*
 coverage/
 .DS_Store
+
+# Local drafts of the config and moved-aside data directories
+redroom.config.*.json
+!redroom.config.example.json
+/data.*/

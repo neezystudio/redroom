@@ -27,7 +27,7 @@ declare module 'fastify' {
   }
 }
 
-export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; engine: Engine; repos: Repos; alerter: Alerter; analyst: Analyst | null; vault: Vault; registry: ServerRegistry; twoFactor: TwoFactor }): void {
+export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; engine: Engine; repos: Repos; alerter: Alerter; analyst: Analyst | null; vault: Vault; registry: ServerRegistry; twoFactor: TwoFactor; configError?: string | null }): void {
   const { env, db, engine, repos, alerter, analyst, vault, registry, twoFactor } = deps;
   const codeLimiter = new Limiter(10, 15 * 60 * 1000);
   // Password accepted, waiting for the second factor: ticket -> user. Short-lived, in memory, 5 tries each.
@@ -158,7 +158,8 @@ export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; e
     return { ok: true };
   });
 
-  app.get('/api/me', async (req) => ({ user: req.user }));
+  // Shown to the logged-in admin only: the file path and parse error are not for anonymous visitors.
+  app.get('/api/me', async (req) => ({ user: req.user, configError: deps.configError ?? null }));
 
   // ------------------------------------------------------------------ servers
   app.get('/api/servers', async () => engine.summaries());

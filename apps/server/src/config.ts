@@ -1,5 +1,5 @@
-import { readFileSync, existsSync, mkdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { loadCallMeBot, type CallMeBotConfig } from './alerts/callmebot.js';
@@ -142,20 +142,46 @@ export function fromRoot(p: string): string {
   return resolve(ROOT, p);
 }
 
-/** Data or config left in apps/server by the old cwd-relative resolution: tell the operator where it went. */
-function warnIfMoved(what: string, value: string, marker: string): void {
-  const old = resolve(value);
-  const now = fromRoot(value);
-  if (old !== now && existsSync(join(old, marker)) && !existsSync(join(now, marker))) {
-    console.warn(`[redroom] ${what} "${value}" now means ${now} (relative to the repository root). Found an older one at ${old}: move it, or set an absolute path in .env.`);
+/**
+ * Where the data directory lives, making sure it is the same one every time.
+ * Before relative paths resolved from the repository root, `npm start` (cwd apps/server) put "./data" in
+ * apps/server/data. If the data is only there, move it to the new place; if both places have a database,
+ * refuse to start rather than silently open an empty one (that would look like 2FA, credentials and
+ * history were wiped).
+ */
+export function settleDataDir(value: string, root = ROOT): { dir: string; moved: string | null } {
+  const dir = resolve(root, value);
+  if (isAbsolute(value)) return { dir, moved: null };
+  const old = resolve(root, 'apps/server', value);
+  const oldDb = existsSync(join(old, 'redroom.sqlite'));
+  const newDb = existsSync(join(dir, 'redroom.sqlite'));
+  if (oldDb && newDb) {
+    throw new Error(
+      `Two Redroom data directories found:\n  ${dir}\n  ${old} (old location)\n` +
+        'Keep the one with your 2FA, credentials and history: move it to the first path (rename the other), ' +
+        'or set an absolute DATA_DIR in .env. Redroom will not guess.',
+    );
   }
+  if (oldDb && !newDb) {
+    if (existsSync(dir) && readdirSync(dir).length > 0) {
+      throw new Error(`Redroom data is at ${old} (old location), but ${dir} already exists and is not empty. Move one of them aside.`);
+    }
+    if (existsSync(dir)) rmdirSync(dir);
+    mkdirSync(dirname(dir), { recursive: true });
+    renameSync(old, dir);
+    return { dir, moved: old };
+  }
+  return { dir, moved: null };
 }
 
 export function loadEnv(): Env {
   const e = process.env;
-  warnIfMoved('DATA_DIR', e.DATA_DIR ?? './data', 'redroom.sqlite');
-  warnIfMoved('CONFIG_FILE', e.CONFIG_FILE ?? './redroom.config.json', '');
-  const dataDir = fromRoot(e.DATA_DIR ?? './data');
+  const { dir: dataDir, moved } = settleDataDir(e.DATA_DIR ?? './data');
+  if (moved) console.warn(`[redroom] Moved the data directory from ${moved} to ${dataDir} (relative paths now start at the repository root).`);
+  const oldConfig = resolve(ROOT, 'apps/server', e.CONFIG_FILE ?? './redroom.config.json');
+  if (!isAbsolute(e.CONFIG_FILE ?? '.') && existsSync(oldConfig) && !existsSync(fromRoot(e.CONFIG_FILE ?? './redroom.config.json'))) {
+    console.warn(`[redroom] Found a config at ${oldConfig}; Redroom now reads ${fromRoot(e.CONFIG_FILE ?? './redroom.config.json')}. Move it there.`);
+  }
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const vapid =
     e.VAPID_PUBLIC_KEY && e.VAPID_PRIVATE_KEY
@@ -178,6 +204,19 @@ export function loadEnv(): Env {
     callmebotMinSeverity: (['info', 'low', 'medium', 'high', 'critical'].includes(e.CALLMEBOT_MIN_SEVERITY ?? '') ? e.CALLMEBOT_MIN_SEVERITY : 'medium') as Env['callmebotMinSeverity'],
     reportHour: e.REPORT_HOUR === undefined || e.REPORT_HOUR === '' ? 8 : e.REPORT_HOUR === 'off' ? null : Math.min(23, Math.max(0, Number(e.REPORT_HOUR))),
   };
+}
+
+/**
+ * Like loadConfig, but a broken file does not stop Redroom: it starts with the servers added in the app and
+ * reports the problem (in the log and on the overview), so you can still log in and fix it.
+ */
+export function loadConfigSafe(file: string): { config: z.infer<typeof configSchema>; error: string | null } {
+  try {
+    return { config: loadConfig(file), error: null };
+  } catch (e) {
+    const msg = e instanceof z.ZodError ? z.prettifyError(e) : (e as Error).message;
+    return { config: { servers: [], repos: [] }, error: `${file}: ${msg}` };
+  }
 }
 
 export function loadConfig(file: string): z.infer<typeof configSchema> {

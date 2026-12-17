@@ -26,6 +26,7 @@ function Icon({ d }: { d: string }) {
 
 export function App() {
   const [user, setUser] = useState<string | null | undefined>(undefined);
+  const [configError, setConfigError] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
   const nav = useNavigate();
 
@@ -36,6 +37,12 @@ export function App() {
       .then((r) => setUser(r.user))
       .catch((e) => setUser(e instanceof ApiError && e.status === 401 ? null : null));
   }, []);
+
+  // After sign-in, ask the server whether redroom.config.json loaded (only shown to the logged-in admin).
+  useEffect(() => {
+    if (!user) return;
+    api.get<{ configError: string | null }>('/api/me').then((r) => setConfigError(r.configError)).catch(() => undefined);
+  }, [user]);
 
   if (user === undefined) return <div className="center muted">Loading…</div>;
   if (user === null) return <Login meta={meta} onLogin={(u) => setUser(u)} />;
@@ -60,6 +67,12 @@ export function App() {
         <button className="link small logout" onClick={logout}>Log out</button>
       </header>
       <main>
+        {configError && (
+          <div className="notice error small">
+            <p className="error"><b>redroom.config.json has a problem</b>, so its servers are not loaded. Servers added in Setup still work. Fix the file and restart Redroom.</p>
+            <pre className="detail">{configError}</pre>
+          </div>
+        )}
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/incidents/:id" element={<IncidentPage meta={meta} />} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -92,5 +92,53 @@ describe('paths', () => {
     expect(existsSync(`${ROOT}/.env.example`)).toBe(true);
     expect(fromRoot('./data')).toBe(`${ROOT}data`);
     expect(fromRoot('/srv/redroom/data')).toBe('/srv/redroom/data');
+  });
+});
+
+describe('data directory location', () => {
+  const tree = () => {
+    const root = mkdtempSync(join(tmpdir(), 'redroom-root-'));
+    mkdirSync(join(root, 'apps/server'), { recursive: true });
+    return root;
+  };
+  const mkdb = (dir: string) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'redroom.sqlite'), 'x'); };
+
+  it('moves data left in apps/server to the repository root', async () => {
+    const { settleDataDir } = await import('../src/config.js');
+    const root = tree();
+    mkdb(join(root, 'apps/server/data'));
+    writeFileSync(join(root, 'apps/server/data/vault.key'), 'k');
+    const r = settleDataDir('./data', root);
+    expect(r.dir).toBe(join(root, 'data'));
+    expect(r.moved).toBe(join(root, 'apps/server/data'));
+    expect(existsSync(join(root, 'data/redroom.sqlite')) && existsSync(join(root, 'data/vault.key'))).toBe(true);
+    expect(existsSync(join(root, 'apps/server/data'))).toBe(false);
+    // Second start: nothing to do.
+    expect(settleDataDir('./data', root).moved).toBeNull();
+  });
+
+  it('also moves it over an empty new directory, but refuses when both have a database', async () => {
+    const { settleDataDir } = await import('../src/config.js');
+    const root = tree();
+    mkdb(join(root, 'apps/server/data'));
+    mkdirSync(join(root, 'data'));
+    expect(settleDataDir('./data', root).moved).not.toBeNull();
+
+    const root2 = tree();
+    mkdb(join(root2, 'apps/server/data'));
+    mkdb(join(root2, 'data'));
+    expect(() => settleDataDir('./data', root2)).toThrow(/Two Redroom data directories/);
+  });
+
+  it('leaves absolute paths alone, and a broken config does not stop startup', async () => {
+    const { settleDataDir, loadConfigSafe } = await import('../src/config.js');
+    expect(settleDataDir('/srv/redroom/data', tree())).toEqual({ dir: '/srv/redroom/data', moved: null });
+    const root = tree();
+    writeFileSync(join(root, 'bad.json'), '{{ "servers": [] }');
+    const r = loadConfigSafe(join(root, 'bad.json'));
+    expect(r.config.servers).toEqual([]);
+    expect(r.error).toMatch(/bad\.json/);
+    writeFileSync(join(root, 'invalid.json'), JSON.stringify({ servers: [{ id: 'x', name: 'x', connector: { type: 'ssm', instanceId: 'i-0123...', region: 'eu-west-1' } }] }));
+    expect(loadConfigSafe(join(root, 'invalid.json')).error).toMatch(/instanceId/);
   });
 });

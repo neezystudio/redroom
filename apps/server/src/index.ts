@@ -4,7 +4,7 @@ import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, loadEnv } from './config.js';
+import { loadConfigSafe, loadEnv } from './config.js';
 import { Db } from './db.js';
 import { Repos } from './repos.js';
 import { Alerter } from './alerts/index.js';
@@ -18,7 +18,7 @@ import { useVault } from './connectors/credentials.js';
 import { TwoFactor } from './totp.js';
 
 const env = loadEnv();
-const config = loadConfig(env.configFile);
+const { config, error: configError } = loadConfigSafe(env.configFile);
 const ai = loadAiEnv();
 const db = new Db(env.dataDir);
 const vault = new Vault(db, env.dataDir);
@@ -47,7 +47,7 @@ app.setErrorHandler((error, _req, reply) => {
   void reply.code(status).send({ error: status >= 500 ? 'internal error' : err.message });
 });
 
-registerRoutes(app, { env, db, engine, repos, alerter, analyst, vault, registry, twoFactor });
+registerRoutes(app, { env, db, engine, repos, alerter, analyst, vault, registry, twoFactor, configError });
 
 app.post('/api/reports/send-now', async (req) => {
   if (!req.user) throw Object.assign(new Error('login required'), { statusCode: 401 });
@@ -67,6 +67,8 @@ if (existsSync(webDist)) {
 }
 
 if (!env.adminPasswordHash) app.log.warn('ADMIN_PASSWORD_HASH is not set: nobody can log in. Run: npm run hash-password -- "<passphrase>"');
+if (configError) app.log.error(`redroom.config.json is not valid; starting without its servers until it is fixed.\n${configError}`);
+app.log.info(`data: ${env.dataDir} · config: ${env.configFile}`);
 if (!process.env.REDROOM_SECRET_KEY) app.log.warn('REDROOM_SECRET_KEY not set: stored credentials are encrypted with data/vault.key, which sits next to the database. Set REDROOM_SECRET_KEY (openssl rand -base64 32) on a real deployment.');
 if (!twoFactor.enabled()) app.log.warn('Two-factor login is off: turn it on in Settings.');
 if (!env.vapid) app.log.warn('VAPID keys not set: web push alerts are off. Run: npm run vapid');
