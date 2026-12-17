@@ -5,6 +5,7 @@ import { Dashboard } from './pages/Dashboard';
 import { IncidentPage } from './pages/Incident';
 import { ServerPage } from './pages/Server';
 import { Settings } from './pages/Settings';
+import { Setup } from './pages/Setup';
 import { Login } from './pages/Login';
 
 export interface Meta {
@@ -45,6 +46,7 @@ export function App() {
         </NavLink>
         <nav>
           <NavLink to="/" end>Overview</NavLink>
+          <NavLink to="/setup">Setup</NavLink>
           <NavLink to="/settings">Settings</NavLink>
           <button className="link" onClick={logout}>Log out</button>
         </nav>
@@ -54,6 +56,7 @@ export function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/incidents/:id" element={<IncidentPage meta={meta} />} />
           <Route path="/servers/:id" element={<ServerPage />} />
+          <Route path="/setup" element={<Setup />} />
           <Route path="/settings" element={<Settings meta={meta} />} />
           <Route path="*" element={<p className="muted">Not found.</p>} />
         </Routes>

@@ -8,7 +8,11 @@ import type { Repos } from './repos.js';
 import type { Alerter } from './alerts/index.js';
 import type { Analyst } from './ai/index.js';
 import { Limiter, Sessions, verifyPassword } from './auth.js';
-import { connectorFor } from './connectors/index.js';
+import { connectorFor, SshConnector } from './connectors/index.js';
+import { CREDENTIAL_KINDS, PROVIDERS, type ConnectionTest, type CredentialKind } from '@redroom/shared';
+import type { Vault } from './vault.js';
+import type { ServerRegistry } from './servers.js';
+import type { ServerConfig } from './config.js';
 import { execute, plan, type ActionContext } from './actions/index.js';
 import { suggest } from './suggestions.js';
 
@@ -21,8 +25,8 @@ declare module 'fastify' {
   }
 }
 
-export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; engine: Engine; repos: Repos; alerter: Alerter; analyst: Analyst | null }): void {
-  const { env, db, engine, repos, alerter, analyst } = deps;
+export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; engine: Engine; repos: Repos; alerter: Alerter; analyst: Analyst | null; vault: Vault; registry: ServerRegistry }): void {
+  const { env, db, engine, repos, alerter, analyst, vault, registry } = deps;
   const sessions = new Sessions(db);
   const loginLimiter = new Limiter(5, 15 * 60 * 1000);
   const stepUpLimiter = new Limiter(10, 15 * 60 * 1000);
@@ -106,6 +110,59 @@ export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; e
     if (!dep) return [];
     const kg = new Set(engine.knownGood(s.id)[dep.path] ?? []);
     return repos.commits(dep.repo, dep.branch, 40, kg);
+  });
+
+  // ------------------------------------------------------------------ setup: providers, credentials, servers added in the app
+  app.get('/api/setup/meta', async () => ({ providers: PROVIDERS, credentialKinds: CREDENTIAL_KINDS, repos: repos.ids() }));
+
+  app.get('/api/credentials', async () => vault.list((name, cid) => registry.usersOf(name, cid)));
+
+  app.post('/api/credentials', async (req, reply) => {
+    const body = z.object({
+      name: z.string(), kind: z.enum(CREDENTIAL_KINDS.map((k) => k.kind) as [CredentialKind, ...CredentialKind[]]),
+      data: z.record(z.string(), z.string()), password: z.string().optional(),
+    }).parse(req.body);
+    if (!(await stepUp(req, reply, body.password))) return;
+    return vault.create(body.name.trim(), body.kind, body.data, req.user!);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/credentials/:id/delete', async (req, reply) => {
+    const { password } = z.object({ password: z.string().optional() }).parse(req.body ?? {});
+    if (!(await stepUp(req, reply, password))) return;
+    const c = vault.find(req.params.id);
+    if (!c) return reply.code(404).send({ error: 'credential not found' });
+    const users = registry.usersOf(c.name, c.id);
+    if (users.length) return reply.code(409).send({ error: `in use by ${users.join(', ')}; change those servers first` });
+    vault.remove(c.id, req.user!);
+    return { ok: true };
+  });
+
+  /** The stored definition of a server (credentials are referenced by name; no secret values in it). */
+  app.get<{ Params: { id: string } }>('/api/servers/:id/config', async (req) => ({ source: registry.source(req.params.id), server: engine.server(req.params.id) }));
+
+  app.post('/api/servers', async (req, reply) => {
+    const body = z.object({ server: z.unknown(), password: z.string().optional() }).parse(req.body);
+    if (!(await stepUp(req, reply, body.password))) return;
+    const s = registry.save(body.server, req.user!);
+    void engine.scan(s.id).catch(() => undefined); // first scan straight away; it becomes the baseline if clean
+    return { ok: true, id: s.id };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/servers/:id/delete', async (req, reply) => {
+    const { password } = z.object({ password: z.string().optional() }).parse(req.body ?? {});
+    if (!(await stepUp(req, reply, password))) return;
+    registry.remove(req.params.id, req.user!);
+    return { ok: true };
+  });
+
+  // Connects with a candidate definition and runs a harmless command. Needs the password: it sends a stored
+  // credential to whatever host the definition names (an SSH password is revealed to that host).
+  app.post('/api/servers/test', async (req, reply) => {
+    const body = z.object({ server: z.unknown(), password: z.string().optional() }).parse(req.body);
+    if (!(await stepUp(req, reply, body.password))) return;
+    const s = registry.validate(body.server);
+    db.audit(req.user!, 'server-test', { id: s.id, connector: s.connector.type, host: s.connector.type === 'ssh' ? s.connector.host : s.connector.instanceId });
+    return testConnection(s);
   });
 
   // ------------------------------------------------------------------ incidents
@@ -239,6 +296,26 @@ export function registerRoutes(app: FastifyInstance, deps: { env: Env; db: Db; e
   app.post('/api/push/test', async (req) => alerter.report('Redroom test alert', `Sent by ${req.user}. If you see this, alerts work.`));
 
   app.get('/api/audit', async () => db.all('SELECT at, actor, event, detail FROM audit ORDER BY at DESC LIMIT 200'));
+}
+
+const TEST_SCRIPT = `echo "hostname=$(hostname)"; echo "user=$(id -un)"; if [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; then echo root=yes; else echo root=no; fi`;
+
+async function testConnection(s: ServerConfig): Promise<ConnectionTest> {
+  const c = connectorFor(s);
+  const hostKey = () => (c instanceof SshConnector && c.seenHostKey ? { hostKeySha256: c.seenHostKey } : {});
+  try {
+    const r = await c.exec(TEST_SCRIPT, { timeoutMs: 30000 });
+    const kv = Object.fromEntries(r.stdout.split('\n').map((l) => l.split('=')).filter((p) => p.length === 2) as [string, string][]);
+    if (r.code !== 0 || !kv.hostname) return { ok: false, error: (r.stderr || r.stdout || `exit ${r.code}`).slice(0, 500), ...hostKey() };
+    return { ok: true, hostname: kv.hostname, user: kv.user ?? '', root: kv.root === 'yes', ...hostKey() };
+  } catch (e) {
+    const pinned = s.connector.type === 'ssh' ? s.connector.hostKeySha256 : undefined;
+    const seen = c instanceof SshConnector ? c.seenHostKey : null;
+    const msg = pinned && seen && seen !== pinned ? `host key changed: pinned ${pinned}, server sent ${seen}` : (e as Error).message;
+    return { ok: false, error: msg.slice(0, 500), ...hostKey() };
+  } finally {
+    await c.close();
+  }
 }
 
 function rowToRun(r: Record<string, unknown>): ActionRun {

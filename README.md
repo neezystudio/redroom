@@ -58,11 +58,19 @@ Put Redroom behind HTTPS (Caddy, nginx, Cloudflare Tunnel, Tailscale) before usi
 
 ## Configuration
 
+There are two ways to add servers, and they can be mixed:
+
+- **In the app (quick):** *Setup* → add a credential (SSH private key, SSH password, or AWS IAM access key, optionally with a role to assume), then *Add a server*: pick the provider (AWS, Google Cloud, Azure, DigitalOcean, Hetzner, Linode, Vultr, Oracle, or other), connector (SSH or AWS SSM) and credential. *Test connection* logs in, checks for root/sudo, and offers to pin the SSH host key. Saving starts the first scan. Every change needs your password and goes in the audit log.
+- **In `redroom.config.json` (heavy):** deployments, rollback, git repos and thresholds. These servers show in the app read-only. They can use key files and AWS profiles on the Redroom host, or a stored credential: `"credential": "name"` in `connector` or `aws`.
+
+Credentials added in the app are encrypted (AES-256-GCM) in the database with `REDROOM_SECRET_KEY` from `.env` (`openssl rand -base64 32`). Without it, Redroom creates `data/vault.key` next to the database, which only protects against a leaked database file. Keep `REDROOM_SECRET_KEY` out of backups of `data/`; if it changes, stored credentials must be re-entered. Secret values are never sent back to the browser: the app shows only the key fingerprint, the public key (to put in `authorized_keys`) or a masked access key id. Providers and credential types are plain lists in [`packages/shared/src/access.ts`](packages/shared/src/access.ts), so adding one is a small change.
+
 `redroom.config.json` lists servers and repos; secrets stay in `.env` or in files on the Redroom host. See [`redroom.config.example.json`](redroom.config.example.json).
 
 | Key | Meaning |
 |---|---|
-| `connector` | `{"type":"ssh", host, user, privateKeyPath, hostKeySha256}` or `{"type":"ssm", instanceId, region, profile}` |
+| `connector` | `{"type":"ssh", host, user, privateKeyPath \| credential, hostKeySha256}` or `{"type":"ssm", instanceId, region, profile \| credential}` |
+| `provider` | Optional hosting provider id (`aws`, `hetzner`, `digitalocean`, …). |
 | `aws` | Enables EBS evidence snapshots, and network isolation through `quarantineSecurityGroupId` (a group with no inbound rules). |
 | `deployments` | Git checkouts on the server: `path`, `repo`, `branch`, `owner`, `postRollback` commands, and `ignore` paths that change at runtime. |
 | `uploadDirs` | Folders that should never contain scripts. |
@@ -111,6 +119,7 @@ Redroom holds the keys to your servers, so treat its host as the most sensitive 
 
 - Run it on a separate, small machine. Never on a server it watches.
 - Keep it off the public internet: VPN, Tailscale, or an identity-aware proxy in front.
+- Stored credentials are encrypted with `REDROOM_SECRET_KEY`. Testing a connection needs your password, because it sends a stored credential to the host you name (a password credential is revealed to that host; prefer keys).
 - Single admin login (scrypt), 12-hour httpOnly SameSite=Strict session, CSRF header on every change, login rate limit.
 - Every action is re-planned on the server and needs your password again. Parameters are validated and shell-quoted, so nothing read from a server is ever executed.
 - Actions save evidence before changing anything (`/var/lib/redroom/evidence/` on the server, EBS snapshots on AWS). Files are quarantined, never deleted.

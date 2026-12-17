@@ -123,6 +123,9 @@ export interface ServerSummary {
   deployedCommit: string | null;
   knownGoodCommit: string | null;
   isolated: boolean;
+  /** Where the server is defined: redroom.config.json ('code') or added in the app ('ui'). */
+  source: 'code' | 'ui';
+  provider: string | null;
 }
 
 export interface Finding {
@@ -197,3 +200,4 @@ export interface RepoCommit {
   date: string;
   knownGood: boolean;
 }
+export * from './access.js';

@@ -4,13 +4,14 @@ import {
   CreateSnapshotCommand,
   ModifyInstanceAttributeCommand,
 } from '@aws-sdk/client-ec2';
-import { fromIni } from '@aws-sdk/credential-providers';
+import { awsCredentials } from '../connectors/credentials.js';
 import type { ServerConfig } from '../config.js';
 
 type AwsCfg = NonNullable<ServerConfig['aws']>;
 
 function ec2(cfg: AwsCfg): EC2Client {
-  return new EC2Client({ region: cfg.region, ...(cfg.profile ? { credentials: fromIni({ profile: cfg.profile }) } : {}) });
+  const credentials = awsCredentials(cfg);
+  return new EC2Client({ region: cfg.region, ...(credentials ? { credentials } : {}) });
 }
 
 export async function describe(cfg: AwsCfg): Promise<{ volumes: string[]; securityGroups: string[]; enis: string[] }> {

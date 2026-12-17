@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { Client } from 'ssh2';
 import { SSMClient, SendCommandCommand, GetCommandInvocationCommand } from '@aws-sdk/client-ssm';
-import { fromIni } from '@aws-sdk/credential-providers';
+import { awsCredentials, sshAuth } from './credentials.js';
 import type { ServerConfig } from '../config.js';
 
 export interface ExecResult {
@@ -25,8 +24,10 @@ export function connectorFor(server: ServerConfig): Connector {
 type SshConfig = Extract<ServerConfig['connector'], { type: 'ssh' }>;
 type SsmConfig = Extract<ServerConfig['connector'], { type: 'ssm' }>;
 
-class SshConnector implements Connector {
+export class SshConnector implements Connector {
   private client: Client | null = null;
+  /** Fingerprint of the host key the server presented on the last connect (for pinning). */
+  seenHostKey: string | null = null;
   constructor(private readonly cfg: SshConfig) {}
 
   private connect(): Promise<Client> {
@@ -42,11 +43,12 @@ class SshConnector implements Connector {
         host: this.cfg.host,
         port: this.cfg.port,
         username: this.cfg.user,
-        privateKey: readFileSync(this.cfg.privateKeyPath),
+        ...sshAuth(this.cfg),
         readyTimeout: 15000,
         hostVerifier: (key: Buffer) => {
-          if (!this.cfg.hostKeySha256) return true; // pinning is optional but recommended (see README)
           const fp = 'SHA256:' + createHash('sha256').update(key).digest('base64').replace(/=+$/, '');
+          this.seenHostKey = fp;
+          if (!this.cfg.hostKeySha256) return true; // pinning is optional but recommended (see README)
           return fp === this.cfg.hostKeySha256;
         },
       });
@@ -86,10 +88,8 @@ class SshConnector implements Connector {
 class SsmConnector implements Connector {
   private readonly ssm: SSMClient;
   constructor(private readonly cfg: SsmConfig) {
-    this.ssm = new SSMClient({
-      region: cfg.region,
-      ...(cfg.profile ? { credentials: fromIni({ profile: cfg.profile }) } : {}),
-    });
+    const credentials = awsCredentials(cfg);
+    this.ssm = new SSMClient({ region: cfg.region, ...(credentials ? { credentials } : {}) });
   }
 
   async exec(script: string, opts: { timeoutMs?: number; root?: boolean } = {}): Promise<ExecResult> {

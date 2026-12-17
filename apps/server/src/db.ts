@@ -1,4 +1,6 @@
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync as DatabaseSyncT } from 'node:sqlite';
+// Loaded at runtime: Vite (vitest) does not know node:sqlite as a builtin and breaks a static import.
+const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -70,7 +72,7 @@ CREATE TABLE IF NOT EXISTS audit (
 `;
 
 export class Db {
-  readonly sql: DatabaseSync;
+  readonly sql: DatabaseSyncT;
 
   constructor(dataDir: string, file = 'redroom.sqlite') {
     this.sql = new DatabaseSync(file === ':memory:' ? ':memory:' : join(dataDir, file));

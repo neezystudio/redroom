@@ -12,15 +12,21 @@ import { Engine } from './engine.js';
 import { registerRoutes } from './routes.js';
 import { createAnalyst, loadAiEnv } from './ai/index.js';
 import { dailyReport } from './reports.js';
+import { Vault } from './vault.js';
+import { ServerRegistry } from './servers.js';
+import { useVault } from './connectors/credentials.js';
 
 const env = loadEnv();
 const config = loadConfig(env.configFile);
 const ai = loadAiEnv();
 const db = new Db(env.dataDir);
+const vault = new Vault(db, env.dataDir);
+useVault(vault);
+const registry = new ServerRegistry(db, config.servers, config.repos, vault);
 const repos = new Repos(join(env.dataDir, 'repos'), config.repos);
 const alerter = new Alerter(env, db);
 const analyst = createAnalyst(ai);
-const engine = new Engine(env, db, config.servers, repos, alerter, analyst, ai);
+const engine = new Engine(env, db, registry, repos, alerter, analyst, ai);
 
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, trustProxy: process.env.TRUST_PROXY === 'true', bodyLimit: 256 * 1024 });
 await app.register(cookie);
@@ -39,7 +45,7 @@ app.setErrorHandler((error, _req, reply) => {
   void reply.code(status).send({ error: status >= 500 ? 'internal error' : err.message });
 });
 
-registerRoutes(app, { env, db, engine, repos, alerter, analyst });
+registerRoutes(app, { env, db, engine, repos, alerter, analyst, vault, registry });
 
 app.post('/api/reports/send-now', async (req) => {
   if (!req.user) throw Object.assign(new Error('login required'), { statusCode: 401 });
@@ -59,8 +65,9 @@ if (existsSync(webDist)) {
 }
 
 if (!env.adminPasswordHash) app.log.warn('ADMIN_PASSWORD_HASH is not set: nobody can log in. Run: npm run hash-password -- "<passphrase>"');
+if (!process.env.REDROOM_SECRET_KEY) app.log.warn('REDROOM_SECRET_KEY not set: stored credentials are encrypted with data/vault.key, which sits next to the database. Set REDROOM_SECRET_KEY (openssl rand -base64 32) on a real deployment.');
 if (!env.vapid) app.log.warn('VAPID keys not set: web push alerts are off. Run: npm run vapid');
-app.log.info(`AI analyst: ${analyst ? `${analyst.provider} (${analyst.model})` : 'off'}; servers: ${config.servers.length}; repos: ${config.repos.length}`);
+app.log.info(`AI analyst: ${analyst ? `${analyst.provider} (${analyst.model})` : 'off'}; servers: ${config.servers.length} from config + ${registry.all().length - config.servers.length} added in the app; repos: ${config.repos.length}`);
 
 await app.listen({ port: env.port, host: env.host });
 

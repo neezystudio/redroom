@@ -3,13 +3,17 @@ import { resolve } from 'node:path';
 import { z } from 'zod';
 import { loadCallMeBot, type CallMeBotConfig } from './alerts/callmebot.js';
 
+const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
+
 const sshConnector = z.object({
   type: z.literal('ssh'),
   host: z.string(),
   port: z.number().int().default(22),
-  user: z.string(),
+  user: z.string().regex(/^[a-z_][a-z0-9_.-]{0,31}$/i, 'not a valid unix user name'),
   /** Path to a private key on the Redroom host. Never put key material in the config. */
-  privateKeyPath: z.string(),
+  privateKeyPath: z.string().optional(),
+  /** Or: name of a credential stored in Redroom's vault (an SSH key or password added in the app). */
+  credential: z.string().optional(),
   /** Pin the host key (SHA256:... as printed by ssh-keygen -lf). Strongly recommended. */
   hostKeySha256: z.string().optional(),
 });
@@ -17,9 +21,11 @@ const sshConnector = z.object({
 const ssmConnector = z.object({
   type: z.literal('ssm'),
   instanceId: z.string().regex(/^i-[0-9a-f]+$/),
-  region: z.string(),
+  region: z.string().regex(AWS_REGION, 'not an AWS region'),
   /** AWS profile on the Redroom host (~/.aws/config). Blank = default credential chain. */
   profile: z.string().optional(),
+  /** Or: name of an AWS access key stored in Redroom's vault. */
+  credential: z.string().optional(),
 });
 
 const deployment = z.object({
@@ -40,13 +46,17 @@ export const serverSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   name: z.string(),
   tags: z.array(z.string()).default([]),
+  /** Hosting provider id (see PROVIDERS in @redroom/shared), e.g. aws, hetzner, digitalocean. Informational. */
+  provider: z.string().optional(),
   connector: z.discriminatedUnion('type', [sshConnector, ssmConnector]),
   /** AWS details for snapshot / network isolation. Optional for non-AWS servers. */
   aws: z
     .object({
-      instanceId: z.string(),
-      region: z.string(),
+      instanceId: z.string().regex(/^i-[0-9a-f]+$/),
+      region: z.string().regex(AWS_REGION, 'not an AWS region'),
       profile: z.string().optional(),
+      /** Or: name of an AWS access key stored in Redroom's vault. */
+      credential: z.string().optional(),
       /** A security group with no inbound rules (and ideally no outbound). Used by "isolate". */
       quarantineSecurityGroupId: z.string().optional(),
     })
@@ -67,6 +77,10 @@ export const serverSchema = z.object({
       memPercent: z.number().default(95),
     })
     .prefault({}),
+}).superRefine((s, ctx) => {
+  if (s.connector.type === 'ssh' && !s.connector.privateKeyPath && !s.connector.credential) {
+    ctx.addIssue({ code: 'custom', path: ['connector'], message: 'ssh needs privateKeyPath or credential' });
+  }
 });
 
 const repoSchema = z.object({

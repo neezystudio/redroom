@@ -13,6 +13,10 @@ const run = promisify(execFile);
  * and to show what changed between the running commit and a safe one.
  */
 export class Repos {
+  ids(): string[] {
+    return this.repos.map((r) => r.id);
+  }
+
   constructor(private readonly dir: string, private readonly repos: RepoConfig[]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
   }

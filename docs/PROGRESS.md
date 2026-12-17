@@ -17,15 +17,16 @@ Licence: Apache-2.0. Stack: TypeScript, npm workspaces (`apps/server`, `apps/web
   - Alerts: web push, **CallMeBot (WhatsApp / Messenger / Signal)**, Slack, Telegram, webhook. CallMeBot gets alerts ≥ `CALLMEBOT_MIN_SEVERITY` (default medium), messages are queued 4 s apart and split.
   - **Daily report** at `REPORT_HOUR` (default 08:00) to all chat channels; "Send the daily report now" in Settings.
   - AI analyst (optional): Claude via Anthropic SDK (`claude-opus-5-5`, structured output, cached system prompt), Gemini, or any OpenAI-compatible endpoint. Bounded, secret-scrubbed payload; suggestions only.
+  - **Setup in the app**: encrypted credential vault (SSH key, SSH password, AWS IAM key with optional assume-role), provider list (AWS, GCP, Azure, DigitalOcean, Hetzner, Linode, Vultr, Oracle, other), add/edit/remove servers, test connection with host-key pinning. Config-file servers stay read-only and can reference vault credentials.
   - Security: scrypt admin login, 12 h httpOnly SameSite=Strict session, CSRF header, rate limits, CSP, audit log.
 - **PWA** (`apps/web`, React + Vite + vite-plugin-pwa): login, overview (incidents + servers, scan now), incident page (attack explanations, AI analysis, suggested actions, findings, actions taken, timeline), server page (host, keys, logins, ports, deploy history with rollback, baseline), settings (push on this device, test alert, report now).
-- **Tests**: 18 vitest tests (probe incl. a real read-only run, detectors, action parameter validation, redaction, AI schema, CallMeBot). Type-check + build pass; local smoke test of login/CSRF/step-up/PWA passed.
+- **Tests**: 22 vitest tests (vault, server registry, probe incl. a real read-only run, detectors, action parameter validation, redaction, AI schema, CallMeBot). Type-check + build pass; local smoke test of login/CSRF/step-up/PWA passed.
 
 ## Not done yet / next steps
 
 1. **First real run**: pick a small separate machine for Redroom (never a watched server), behind Tailscale or a VPN, with HTTPS.
-2. Fill `.env` there: admin hash (`npm run hash-password`), VAPID keys (`npm run vapid`), CallMeBot keys, optional AI key.
-3. Write `redroom.config.json` for one server first (SSM preferred on AWS; SSH user with passwordless sudo elsewhere). Pin the SSH host key.
+2. Fill `.env` there: `REDROOM_SECRET_KEY`, admin hash (`npm run hash-password`), VAPID keys (`npm run vapid`), CallMeBot keys, optional AI key.
+3. Add one server first, in the app (Setup) or in `redroom.config.json` (SSM preferred on AWS; SSH user with passwordless sudo elsewhere). Pin the SSH host key.
 4. AWS: create two IAM profiles (scan: SSM send/get on tagged instances; responder: + EC2 describe/snapshot/tags/modify-attribute) and a quarantine security group.
 5. Watch the first few scans, tune false positives, accept a fresh baseline.
 6. Test each action on a throwaway server before relying on it (especially isolate and rollback).

@@ -8,6 +8,7 @@ import type { Repos } from './repos.js';
 import type { Alerter } from './alerts/index.js';
 import { buildAnalysisInput, type Analyst, type AiEnv, type AnalysisResult } from './ai/index.js';
 import type { IsolationRecord } from './actions/index.js';
+import type { ServerRegistry } from './servers.js';
 
 interface FindingRow {
   id: string; server_id: string; incident_id: string | null; kind: string; severity: string; title: string; detail: string;
@@ -23,12 +24,16 @@ export class Engine {
   constructor(
     private readonly env: Env,
     private readonly db: Db,
-    readonly servers: ServerConfig[],
+    private readonly registry: ServerRegistry,
     private readonly repos: Repos,
     private readonly alerter: Alerter,
     private readonly analyst: Analyst | null,
     private readonly ai: AiEnv,
   ) {}
+
+  get servers(): ServerConfig[] {
+    return this.registry.all();
+  }
 
   server(serverId: string): ServerConfig {
     const s = this.servers.find((x) => x.id === serverId);
@@ -306,6 +311,8 @@ export class Engine {
         deployedCommit: firstPath ? deployed[firstPath] ?? null : null,
         knownGoodCommit: firstPath ? kg[firstPath]?.[0] ?? null : null,
         isolated: !!st?.isolation,
+        source: this.registry.source(s.id) ?? 'code',
+        provider: s.provider ?? null,
       };
     });
   }

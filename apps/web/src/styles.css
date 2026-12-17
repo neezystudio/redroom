@@ -33,14 +33,16 @@ section { margin: 22px 0; }
 .list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .item { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; text-decoration: none; }
 .title { font-weight: 600; text-decoration: none; }
-button, select, input { font: inherit; color: var(--text); background: #1d1d26; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+button, select, input, textarea { font: inherit; color: var(--text); background: #1d1d26; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
 button { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--blue); border-color: var(--blue); }
 button.danger { background: #3b1219; border-color: var(--red); }
 button.subtle { color: var(--muted); }
 button.link { background: none; border: none; color: var(--muted); padding: 0; }
-input { width: 100%; }
+input, select, textarea { width: 100%; box-sizing: border-box; }
+textarea { resize: vertical; }
+details summary { cursor: pointer; margin: 8px 0; }
 label { display: grid; gap: 6px; margin: 10px 0; font-size: 0.9rem; }
 .login { width: min(380px, 100%); }
 .login button { width: 100%; margin-top: 8px; }

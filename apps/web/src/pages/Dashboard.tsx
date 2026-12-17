@@ -73,7 +73,7 @@ export function Dashboard() {
 
       <section>
         <h2>Servers</h2>
-        {servers.length === 0 && <p className="muted">No servers configured. Add them to <code>redroom.config.json</code> (see the README).</p>}
+        {servers.length === 0 && <p className="muted">No servers yet. <Link to="/setup">Add one in Setup</Link>, or in <code>redroom.config.json</code> for bigger setups.</p>}
         <div className="grid">
           {servers.map((s) => (
             <div key={s.id} className={`card server ${s.status}`}>
