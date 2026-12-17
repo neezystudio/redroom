@@ -1,9 +1,9 @@
 // Turns two-factor login off when the phone and the recovery codes are lost. Needs shell access to the Redroom host,
 // which is the point: whoever can run this already controls Redroom. Also logs out every session.
-import { resolve } from 'node:path';
+import { fromRoot } from '../src/config.js';
 import { Db } from '../src/db.js';
 
-const db = new Db(resolve(process.env.DATA_DIR ?? './data'));
+const db = new Db(fromRoot(process.env.DATA_DIR ?? './data'));
 const had = db.kvGet('totp') !== null;
 db.run("DELETE FROM kv WHERE key IN ('totp', 'totp-pending')");
 db.run('DELETE FROM sessions');

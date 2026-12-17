@@ -84,3 +84,13 @@ describe('server registry', () => {
     expect(reg.all().map((s) => s.id)).toEqual(['api']);
   });
 });
+
+describe('paths', () => {
+  it('relative DATA_DIR / CONFIG_FILE resolve against the repository root, not the working directory', async () => {
+    const { ROOT, fromRoot } = await import('../src/config.js');
+    const { existsSync } = await import('node:fs');
+    expect(existsSync(`${ROOT}/.env.example`)).toBe(true);
+    expect(fromRoot('./data')).toBe(`${ROOT}data`);
+    expect(fromRoot('/srv/redroom/data')).toBe('/srv/redroom/data');
+  });
+});

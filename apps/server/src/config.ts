@@ -1,5 +1,6 @@
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { loadCallMeBot, type CallMeBotConfig } from './alerts/callmebot.js';
 
@@ -129,9 +130,32 @@ export interface Env {
   reportHour: number | null;
 }
 
+/**
+ * The repository root, where .env lives. This file is apps/server/{src,dist}/config.*, so three levels up.
+ * Relative DATA_DIR / CONFIG_FILE resolve against it, not the working directory: `npm start` runs in
+ * apps/server, which used to put data and the config lookup there.
+ */
+export const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
+/** Absolute path for a value from .env; relative values are relative to the repository root. */
+export function fromRoot(p: string): string {
+  return resolve(ROOT, p);
+}
+
+/** Data or config left in apps/server by the old cwd-relative resolution: tell the operator where it went. */
+function warnIfMoved(what: string, value: string, marker: string): void {
+  const old = resolve(value);
+  const now = fromRoot(value);
+  if (old !== now && existsSync(join(old, marker)) && !existsSync(join(now, marker))) {
+    console.warn(`[redroom] ${what} "${value}" now means ${now} (relative to the repository root). Found an older one at ${old}: move it, or set an absolute path in .env.`);
+  }
+}
+
 export function loadEnv(): Env {
   const e = process.env;
-  const dataDir = resolve(e.DATA_DIR ?? './data');
+  warnIfMoved('DATA_DIR', e.DATA_DIR ?? './data', 'redroom.sqlite');
+  warnIfMoved('CONFIG_FILE', e.CONFIG_FILE ?? './redroom.config.json', '');
+  const dataDir = fromRoot(e.DATA_DIR ?? './data');
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const vapid =
     e.VAPID_PUBLIC_KEY && e.VAPID_PRIVATE_KEY
@@ -142,7 +166,7 @@ export function loadEnv(): Env {
     host: e.HOST ?? '127.0.0.1',
     publicUrl: (e.PUBLIC_URL ?? 'http://localhost:7341').replace(/\/$/, ''),
     dataDir,
-    configFile: resolve(e.CONFIG_FILE ?? './redroom.config.json'),
+    configFile: fromRoot(e.CONFIG_FILE ?? './redroom.config.json'),
     adminUser: e.ADMIN_USER ?? 'admin',
     adminPasswordHash: e.ADMIN_PASSWORD_HASH ?? '',
     vapid,

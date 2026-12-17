@@ -22,7 +22,7 @@ Licence: Apache-2.0. Stack: TypeScript, npm workspaces (`apps/server`, `apps/web
   - **Two-factor login (TOTP)** with recovery codes and `npm run reset-2fa` on the host.
   - Security: scrypt admin login, 12 h httpOnly SameSite=Strict session, CSRF header, rate limits, CSP, audit log.
 - **PWA** (`apps/web`, React + Vite + vite-plugin-pwa): login, overview (incidents + servers, scan now), incident page (attack explanations, AI analysis, suggested actions, findings, actions taken, timeline), server page (host, keys, logins, ports, deploy history with rollback, baseline), settings (push on this device, test alert, report now).
-- **Tests**: 35 vitest tests (TOTP incl. RFC 6238 vectors, vault, server registry, probe incl. a real read-only run, detectors, config file integrity, action parameter validation, redaction, AI schema, CallMeBot). Type-check + build pass; local smoke test of login/CSRF/step-up/PWA passed.
+- **Tests**: 36 vitest tests (paths, TOTP incl. RFC 6238 vectors, vault, server registry, probe incl. a real read-only run, detectors, config file integrity, action parameter validation, redaction, AI schema, CallMeBot). Type-check + build pass; local smoke test of login/CSRF/step-up/PWA passed.
 
 ## Not done yet / next steps
 
