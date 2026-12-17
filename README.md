@@ -1,0 +1,128 @@
+# Redroom
+
+Open-source incident response for small teams that run their own Linux servers.
+
+Redroom watches your servers (AWS or any VPS), tells you **what kind of attack** is happening, alerts your phone, and gives you one-tap, human-approved responses: preserve evidence, block an address, kill a process, remove a backdoor key or cron job, quarantine a web shell, **isolate the server**, or **roll back to the last known-good deployment**.
+
+It is a PWA: install it on your phone from the browser, and alerts arrive as push notifications.
+
+> Status: early (v0.1). Use it alongside, not instead of, your provider's security tooling.
+
+## What it does
+
+| | |
+|---|---|
+| **Connects** | over SSH (key auth, host-key pinning) or **AWS Systems Manager** (no open ports). |
+| **Scans** | every few minutes with one read-only bash probe: logins and failed logins, SSH keys, root/sudo users, processes, listening ports, outbound connections, cron, deployed git commit and changed files, script files in upload folders, web-shell patterns, disk/memory/load, plus HTTP health checks. |
+| **Reads your repos** | keeps read-only mirrors of your backend repositories, so it knows whether the code running on a server is a commit your repo knows, and which commits were seen running clean. |
+| **Classifies** | findings into attack kinds mapped to MITRE ATT&CK: SSH brute force, suspicious login, unauthorized key, privilege escalation, web shell, code tampering, cryptominer, reverse shell, persistence, backdoor listener, C2 traffic, resource exhaustion, outage. |
+| **Alerts** | web push (PWA), Slack, Telegram, or any webhook. Alerts fire when an incident opens or escalates. |
+| **Responds** | with planned actions you approve (password re-entry). Every action saves evidence first, and an audit log keeps who did what. |
+| **AI analyst (optional)** | Claude, Gemini, or any OpenAI-compatible model (including a local one) reads the incident and explains what is going on, how they likely got in, and what to do first. It can only suggest. |
+
+## How it works
+
+```
+ your phone (PWA) ──HTTPS──▶ Redroom server ──SSH / AWS SSM──▶ your servers
+                               │   ▲                               (read-only probe,
+                               │   └── git fetch (read-only) ◀── your repos   approved actions)
+                               ├── SQLite (incidents, snapshots, audit)
+                               └── alerts: web push, Slack, Telegram, webhook
+```
+
+1. **Baseline.** The first successful scan of a server becomes its baseline: what "normal" looks like. You can accept a later scan as the new baseline once you have checked it.
+2. **Detect.** Each scan is compared with the baseline and with fixed rules. New findings open (or join) an incident for that server.
+3. **Known-good.** When a scan is clean, the commits running on the server are marked *known-good*. Rollback offers these first.
+4. **Respond.** Pick a suggested action, read the exact plan, confirm with your password. Redroom runs it over the same connection and records the output.
+
+## Quick start
+
+Requirements: Node 22.13+, git, and SSH keys or AWS credentials for the servers you want to watch.
+
+```bash
+git clone https://github.com/neezystudio/redroom.git && cd redroom
+npm install
+cp .env.example .env
+cp redroom.config.example.json redroom.config.json   # edit: your servers and repos
+
+npm run hash-password -- "a long passphrase you will remember"   # paste into .env
+npm run vapid                                                     # paste into .env (push alerts)
+
+npm run build
+npm start          # http://127.0.0.1:7341
+```
+
+For development: `npm run dev` (API on :7341, PWA with hot reload on :5173).
+
+Put Redroom behind HTTPS (Caddy, nginx, Cloudflare Tunnel, Tailscale) before using it from your phone. Push notifications need HTTPS.
+
+## Configuration
+
+`redroom.config.json` lists servers and repos; secrets stay in `.env` or in files on the Redroom host. See [`redroom.config.example.json`](redroom.config.example.json).
+
+| Key | Meaning |
+|---|---|
+| `connector` | `{"type":"ssh", host, user, privateKeyPath, hostKeySha256}` or `{"type":"ssm", instanceId, region, profile}` |
+| `aws` | Enables EBS evidence snapshots, and network isolation through `quarantineSecurityGroupId` (a group with no inbound rules). |
+| `deployments` | Git checkouts on the server: `path`, `repo`, `branch`, `owner`, `postRollback` commands, and `ignore` paths that change at runtime. |
+| `uploadDirs` | Folders that should never contain scripts. |
+| `adminCidrs` | Addresses kept open on port 22 when isolating with the host firewall (no AWS). |
+| `healthChecks` | URLs checked from the Redroom host. |
+
+### Server-side access
+
+- **Scanning** needs a login that can read logs and other users' SSH keys: root over SSM, or an SSH user with passwordless `sudo`. Without it, scans still run but some sections are empty (the UI says so).
+- **Actions** run as root (SSM, or `sudo -n bash -s` over SSH).
+
+### AWS permissions
+
+Use two profiles: a read-only one for scanning, and a responder profile for actions.
+
+- Scan: `ssm:SendCommand` (document `AWS-RunShellScript`, on the tagged instances only), `ssm:GetCommandInvocation`.
+- Respond: the above, plus `ec2:DescribeInstances`, `ec2:CreateSnapshot`, `ec2:CreateTags`, and `ec2:ModifyInstanceAttribute` (for isolation).
+
+## AI analyst
+
+Set in `.env`:
+
+| Provider | Settings |
+|---|---|
+| Claude (Anthropic) | `AI_PROVIDER=anthropic`, then either `ant auth login` on the Redroom host or `ANTHROPIC_API_KEY`. Default model `claude-opus-5-5`. |
+| Gemini (Google, the models behind Antigravity) | `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `AI_MODEL` |
+| OpenAI-compatible (OpenAI, OpenRouter, Groq, local Ollama/vLLM) | `AI_PROVIDER=openai`, `OPENAI_BASE_URL`, `AI_MODEL`, `OPENAI_API_KEY` if needed |
+
+What is sent: the incident's findings and a bounded excerpt of the latest snapshot (processes, logins, keys by fingerprint, ports, cron, changed file names). **Never** raw logs or file contents. Strings are scrubbed of common secret formats (private keys, AWS keys, JWTs, API tokens, URL passwords, `password=` values) before sending. Set `AI_REDACT_IPS=true` to mask addresses too, or use a local model so nothing leaves your network.
+
+The analyst returns structured JSON (attack kind, confidence, likely entry point, indicators, ranked actions from Redroom's fixed list). It cannot run anything.
+
+## Security model
+
+Redroom holds the keys to your servers, so treat its host as the most sensitive machine you have.
+
+- Run it on a separate, small machine. Never on a server it watches.
+- Keep it off the public internet: VPN, Tailscale, or an identity-aware proxy in front.
+- Single admin login (scrypt), 12-hour httpOnly SameSite=Strict session, CSRF header on every change, login rate limit.
+- Every action is re-planned on the server and needs your password again. Parameters are validated and shell-quoted, so nothing read from a server is ever executed.
+- Actions save evidence before changing anything (`/var/lib/redroom/evidence/` on the server, EBS snapshots on AWS). Files are quarantined, never deleted.
+- Rollback refuses commits that are not on the deployment's branch and warns about commits never seen running clean. Database migrations are not rolled back.
+
+Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
+
+## Limits (v0.1)
+
+- One admin user. No roles yet.
+- Probe output over SSM is capped at 24,000 characters by AWS, so the probe keeps sections short.
+- Host-firewall isolation uses iptables (nftables-only hosts need the iptables-nft shim).
+- Rules are heuristics: expect some false positives at first, and accept a fresh baseline after planned changes.
+
+## Roadmap
+
+- Multiple users with roles, and TOTP
+- Agent mode (outbound-only push from servers)
+- File integrity for config files (`/etc/passwd`, `sshd_config`, nginx)
+- Pipeline-based rollback (trigger GitHub/GitLab deploy jobs)
+- More detectors (SQL injection in access logs, unusual outbound volume)
+
+## License
+
+[Apache 2.0](LICENSE)

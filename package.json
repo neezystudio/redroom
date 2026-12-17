@@ -1,0 +1,18 @@
+{
+  "name": "redroom",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Incident response PWA: watch your servers, classify attacks, alert, isolate, roll back.",
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "npm run dev -w @redroom/server & npm run dev -w @redroom/web",
+    "build": "npm run build -w @redroom/shared && npm run build -w @redroom/web && npm run build -w @redroom/server",
+    "start": "npm run start -w @redroom/server",
+    "test": "npm run test -w @redroom/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "hash-password": "npm run hash-password -w @redroom/server --",
+    "vapid": "npm run vapid -w @redroom/server"
+  },
+  "engines": { "node": ">=22.13" }
+}

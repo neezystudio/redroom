@@ -1,0 +1,53 @@
+{
+  "repos": [
+    {
+      "id": "backend",
+      "url": "git@github.com:your-org/your-backend.git",
+      "branch": "main",
+      "sshKeyPath": "/home/redroom/.ssh/redroom_repo_readonly"
+    }
+  ],
+  "servers": [
+    {
+      "id": "api-prod",
+      "name": "API production",
+      "tags": ["prod", "aws"],
+      "connector": { "type": "ssm", "instanceId": "i-0123456789abcdef0", "region": "eu-west-1", "profile": "redroom-readonly" },
+      "aws": {
+        "instanceId": "i-0123456789abcdef0",
+        "region": "eu-west-1",
+        "profile": "redroom-responder",
+        "quarantineSecurityGroupId": "sg-0123456789abcdef0"
+      },
+      "healthChecks": [{ "url": "https://api.example.com/health", "expectStatus": 200 }],
+      "deployments": [
+        {
+          "path": "/var/www/api",
+          "repo": "backend",
+          "branch": "main",
+          "owner": "www-data",
+          "postRollback": ["php artisan config:cache", "php artisan queue:restart"],
+          "ignore": ["storage/", "bootstrap/cache/", "vendor/", "node_modules/", "public/uploads/"]
+        }
+      ],
+      "uploadDirs": ["/var/www/api/public/uploads", "/var/www/api/storage/app/public"],
+      "adminCidrs": []
+    },
+    {
+      "id": "vps-blog",
+      "name": "Blog VPS",
+      "tags": ["hetzner"],
+      "connector": {
+        "type": "ssh",
+        "host": "203.0.113.10",
+        "port": 22,
+        "user": "redroom",
+        "privateKeyPath": "/home/redroom/.ssh/redroom_scan",
+        "hostKeySha256": "SHA256:replace-with-ssh-keygen-lf-output"
+      },
+      "healthChecks": [{ "url": "https://blog.example.com", "expectStatus": 200 }],
+      "uploadDirs": ["/var/www/html/wp-content/uploads"],
+      "adminCidrs": ["198.51.100.7/32"]
+    }
+  ]
+}

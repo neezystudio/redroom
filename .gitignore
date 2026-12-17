@@ -1,0 +1,13 @@
+node_modules/
+dist/
+data/
+*.log
+.env
+.env.*
+!.env.example
+redroom.config.json
+*.pem
+*.key
+id_*
+coverage/
+.DS_Store

@@ -1,0 +1,141 @@
+import { readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { z } from 'zod';
+
+const sshConnector = z.object({
+  type: z.literal('ssh'),
+  host: z.string(),
+  port: z.number().int().default(22),
+  user: z.string(),
+  /** Path to a private key on the Redroom host. Never put key material in the config. */
+  privateKeyPath: z.string(),
+  /** Pin the host key (SHA256:... as printed by ssh-keygen -lf). Strongly recommended. */
+  hostKeySha256: z.string().optional(),
+});
+
+const ssmConnector = z.object({
+  type: z.literal('ssm'),
+  instanceId: z.string().regex(/^i-[0-9a-f]+$/),
+  region: z.string(),
+  /** AWS profile on the Redroom host (~/.aws/config). Blank = default credential chain. */
+  profile: z.string().optional(),
+});
+
+const deployment = z.object({
+  /** Directory of the deployed app on the server (a git checkout). */
+  path: z.string(),
+  /** id of an entry in `repos`. */
+  repo: z.string(),
+  branch: z.string().default('main'),
+  /** Unix user that owns the checkout (git commands run as this user). */
+  owner: z.string().optional(),
+  /** Commands run in `path` after a rollback, e.g. "php artisan config:cache". */
+  postRollback: z.array(z.string()).default([]),
+  /** Paths (relative to `path`) that are expected to change at runtime and are ignored by tamper checks. */
+  ignore: z.array(z.string()).default(['storage/', 'bootstrap/cache/', 'node_modules/', 'vendor/']),
+});
+
+export const serverSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  name: z.string(),
+  tags: z.array(z.string()).default([]),
+  connector: z.discriminatedUnion('type', [sshConnector, ssmConnector]),
+  /** AWS details for snapshot / network isolation. Optional for non-AWS servers. */
+  aws: z
+    .object({
+      instanceId: z.string(),
+      region: z.string(),
+      profile: z.string().optional(),
+      /** A security group with no inbound rules (and ideally no outbound). Used by "isolate". */
+      quarantineSecurityGroupId: z.string().optional(),
+    })
+    .optional(),
+  healthChecks: z
+    .array(z.object({ url: z.string().url(), expectStatus: z.number().int().default(200), timeoutMs: z.number().default(8000) }))
+    .default([]),
+  deployments: z.array(deployment).default([]),
+  /** Directories where users upload files; any script file in them is treated as a web shell. */
+  uploadDirs: z.array(z.string()).default([]),
+  /** Admin addresses kept open on port 22 when isolating at host level (iptables). */
+  adminCidrs: z.array(z.string()).default([]),
+  thresholds: z
+    .object({
+      failedLoginsPerIp: z.number().default(20),
+      cpuPercentMiner: z.number().default(80),
+      diskPercent: z.number().default(90),
+      memPercent: z.number().default(95),
+    })
+    .prefault({}),
+});
+
+const repoSchema = z.object({
+  id: z.string(),
+  /** git URL Redroom can read (ssh or https). Redroom only fetches; it never pushes. */
+  url: z.string(),
+  branch: z.string().default('main'),
+  /** Optional ssh key for this repo (GIT_SSH_COMMAND -i ...). */
+  sshKeyPath: z.string().optional(),
+});
+
+const configSchema = z.object({
+  servers: z.array(serverSchema).default([]),
+  repos: z.array(repoSchema).default([]),
+});
+
+export type ServerConfig = z.infer<typeof serverSchema>;
+export type RepoConfig = z.infer<typeof repoSchema>;
+export type DeploymentConfig = z.infer<typeof deployment>;
+
+export interface Env {
+  port: number;
+  host: string;
+  publicUrl: string;
+  dataDir: string;
+  configFile: string;
+  adminUser: string;
+  adminPasswordHash: string;
+  vapid: { publicKey: string; privateKey: string; subject: string } | null;
+  slackWebhookUrl: string | null;
+  telegram: { token: string; chatId: string } | null;
+  genericWebhookUrl: string | null;
+  scanIntervalSeconds: number;
+}
+
+export function loadEnv(): Env {
+  const e = process.env;
+  const dataDir = resolve(e.DATA_DIR ?? './data');
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  const vapid =
+    e.VAPID_PUBLIC_KEY && e.VAPID_PRIVATE_KEY
+      ? { publicKey: e.VAPID_PUBLIC_KEY, privateKey: e.VAPID_PRIVATE_KEY, subject: e.VAPID_SUBJECT ?? 'mailto:admin@localhost' }
+      : null;
+  return {
+    port: Number(e.PORT ?? 7341),
+    host: e.HOST ?? '127.0.0.1',
+    publicUrl: (e.PUBLIC_URL ?? 'http://localhost:7341').replace(/\/$/, ''),
+    dataDir,
+    configFile: resolve(e.CONFIG_FILE ?? './redroom.config.json'),
+    adminUser: e.ADMIN_USER ?? 'admin',
+    adminPasswordHash: e.ADMIN_PASSWORD_HASH ?? '',
+    vapid,
+    slackWebhookUrl: e.SLACK_WEBHOOK_URL || null,
+    telegram: e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_CHAT_ID ? { token: e.TELEGRAM_BOT_TOKEN, chatId: e.TELEGRAM_CHAT_ID } : null,
+    genericWebhookUrl: e.GENERIC_WEBHOOK_URL || null,
+    scanIntervalSeconds: Math.max(30, Number(e.SCAN_INTERVAL_SECONDS ?? 300)),
+  };
+}
+
+export function loadConfig(file: string): z.infer<typeof configSchema> {
+  if (!existsSync(file)) {
+    return { servers: [], repos: [] };
+  }
+  const raw = JSON.parse(readFileSync(file, 'utf8'));
+  const parsed = configSchema.parse(raw);
+  const repoIds = new Set(parsed.repos.map((r) => r.id));
+  for (const s of parsed.servers) {
+    for (const d of s.deployments) {
+      if (!repoIds.has(d.repo)) throw new Error(`server ${s.id}: deployment repo "${d.repo}" is not in repos`);
+    }
+  }
+  return parsed;
+}
