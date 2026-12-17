@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ConnectionTest, CredentialKindInfo, CredentialSummary, ProviderInfo, ServerSummary } from '@redroom/shared';
 import { api } from '../api';
+import { Pill } from '../components/Pill';
 
 interface SetupMeta { providers: ProviderInfo[]; credentialKinds: CredentialKindInfo[]; repos: string[] }
 
@@ -48,19 +49,22 @@ export function Setup() {
 
   return (
     <>
-      <h2>Setup</h2>
-      <section className="card">
-        <label>
-          Your Redroom password (needed to save credentials, add servers and test connections)
-          <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </label>
-        {msg && <p className="small">{msg}</p>}
-      </section>
+      <div className="page-head">
+        <div>
+          <h2>Setup</h2>
+          <p className="meta muted small">Servers and the credentials Redroom uses to reach them.</p>
+        </div>
+      </div>
+      <div className="card unlock">
+        <span className="small">{password ? 'Unlocked for changes' : 'Enter your password to make changes'}</span>
+        <input type="password" aria-label="Your Redroom password" placeholder="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      </div>
+      {msg && <p className="notice small">{msg}</p>}
 
       <section>
-        <div className="row between">
+        <div className="section-head">
           <h3>Servers</h3>
-          {editing === null && <button className="primary" onClick={() => setEditing('new')}>Add a server</button>}
+          {editing === null && <button className="primary sm" onClick={() => setEditing('new')}>Add a server</button>}
         </div>
         {editing !== null && (
           <ServerForm
@@ -80,30 +84,31 @@ export function Setup() {
             <li key={s.id} className="item">
               <div className="grow">
                 <Link to={`/servers/${s.id}`} className="title">{s.name}</Link>
-                <div className="muted small">
-                  {s.id} · {s.connector.toUpperCase()}
-                  {s.provider ? ` · ${meta.providers.find((p) => p.id === s.provider)?.label ?? s.provider}` : ''} · {s.status}
+                <div className="sub">
+                  <span className="mono">{s.id}</span> · {s.connector.toUpperCase()}
+                  {s.provider ? ` · ${meta.providers.find((p) => p.id === s.provider)?.label ?? s.provider}` : ''}
                 </div>
               </div>
+              <Pill status={s.status} isolated={s.isolated} />
               {s.source === 'code' ? (
                 <span className="badge" title="Defined in redroom.config.json">config file</span>
               ) : (
-                <>
-                  <button onClick={() => setEditing(s.id)}>Edit</button>
-                  <button className="danger" onClick={() => removeServer(s.id)} disabled={!password}>Remove</button>
-                </>
+                <div className="row">
+                  <button className="sm" onClick={() => setEditing(s.id)}>Edit</button>
+                  <button className="sm ghost-danger" onClick={() => removeServer(s.id)} disabled={!password}>Remove</button>
+                </div>
               )}
             </li>
           ))}
         </ul>
-        {servers.length === 0 && editing === null && <p className="muted small">No servers yet. Add a credential below first, then add a server.</p>}
+        {servers.length === 0 && editing === null && <p className="empty small">No servers yet. Add a credential below first, then add a server.</p>}
       </section>
 
       <Credentials meta={meta} creds={creds} password={password} onChange={load} setMsg={setMsg} />
 
       <section className="card">
         <h3>Bigger setups</h3>
-        <p className="small muted">
+        <p className="small muted" style={{ marginBottom: 0 }}>
           Deployments, rollback targets, git repos and thresholds live in <code>redroom.config.json</code> on the Redroom host (see the README).
           Servers there can also use credentials stored here: set <code>"credential": "name"</code> in their connector or <code>aws</code> block.
         </p>
@@ -146,29 +151,31 @@ function Credentials(props: { meta: SetupMeta; creds: CredentialSummary[]; passw
 
   return (
     <section>
-      <h3>Credentials</h3>
-      <p className="small muted">Stored encrypted on the Redroom host. Secret values are never shown again or sent to this app.</p>
+      <div className="section-head">
+        <h3>Credentials</h3>
+      </div>
+      <p className="small muted" style={{ marginTop: -4 }}>Stored encrypted on the Redroom host. Secret values are never shown again or sent to this app.</p>
       <ul className="list">
         {creds.map((c) => (
           <li key={c.id} className="item">
             <div className="grow">
               <div className="title">{c.name}</div>
-              <div className="muted small mono">{meta.credentialKinds.find((k) => k.kind === c.kind)?.label ?? c.kind} · {c.detail}</div>
-              <div className="muted small">{c.usedBy.length ? `used by ${c.usedBy.join(', ')}` : 'not used yet'}</div>
+              <div className="sub">{meta.credentialKinds.find((k) => k.kind === c.kind)?.label ?? c.kind} · {c.usedBy.length ? `used by ${c.usedBy.join(', ')}` : 'not used yet'}</div>
+              <div className="tiny mono muted" style={{ wordBreak: 'break-all', marginTop: 2 }}>{c.detail}</div>
               {c.publicKey && (
                 <details className="small">
-                  <summary>Public key (add to ~/.ssh/authorized_keys on the server)</summary>
-                  <code className="mono" style={{ wordBreak: 'break-all' }}>{c.publicKey}</code>
+                  <summary>Public key for ~/.ssh/authorized_keys</summary>
+                  <pre className="detail">{c.publicKey}</pre>
                 </details>
               )}
             </div>
-            <button className="danger" onClick={() => remove(c)} disabled={!password}>Delete</button>
+            <button className="sm ghost-danger" onClick={() => remove(c)} disabled={!password}>Delete</button>
           </li>
         ))}
       </ul>
 
-      <div className="card">
-        <label>
+      <div className="card" style={{ marginTop: 12 }}>
+        <label style={{ marginTop: 0 }}>
           Add a credential
           <select value={kind} onChange={(e) => { setKind(e.target.value); setData({}); }}>
             <option value="">Choose a type…</option>
@@ -177,7 +184,7 @@ function Credentials(props: { meta: SetupMeta; creds: CredentialSummary[]; passw
         </label>
         {info && (
           <>
-            {info.note && <p className="small warn">{info.note}</p>}
+            {info.note && <p className="notice warn small">{info.note}</p>}
             <label>
               Name (how servers refer to it)
               <input value={name} placeholder={info.usedFor === 'aws' ? 'aws-redroom' : 'hetzner-root-key'} onChange={(e) => setName(e.target.value)} />
@@ -193,7 +200,7 @@ function Credentials(props: { meta: SetupMeta; creds: CredentialSummary[]; passw
                 {f.help && <span className="muted small">{f.help}</span>}
               </label>
             ))}
-            <button className="primary" onClick={save} disabled={!password || !name || info.fields.some((f) => f.required && !data[f.name])}>Save credential</button>
+            <button className="primary" style={{ marginTop: 4 }} onClick={save} disabled={!password || !name || info.fields.some((f) => f.required && !data[f.name])}>Save credential</button>
           </>
         )}
       </div>
@@ -301,16 +308,18 @@ function ServerForm(props: { meta: SetupMeta; creds: CredentialSummary[]; passwo
   };
 
   return (
-    <div className="card">
+    <div className="card" style={{ marginBottom: 12 }}>
       <h3>{editId ? `Edit ${editId}` : 'Add a server'}</h3>
-      <label>
-        Name
-        <input value={f.name} placeholder="Blog VPS" onChange={(e) => set({ name: e.target.value, ...(idTouched ? {} : { id: slug(e.target.value) }) })} />
-      </label>
-      <label>
-        Id (lowercase, used in URLs and alerts)
-        <input value={f.id} disabled={!!editId} onChange={(e) => { setIdTouched(true); set({ id: slug(e.target.value) }); }} />
-      </label>
+      <div className="field-row" style={{ marginTop: 12 }}>
+        <label>
+          Name
+          <input value={f.name} placeholder="Blog VPS" onChange={(e) => set({ name: e.target.value, ...(idTouched ? {} : { id: slug(e.target.value) }) })} />
+        </label>
+        <label>
+          <span>Id <span className="muted">· used in URLs and alerts</span></span>
+          <input className="mono" value={f.id} disabled={!!editId} onChange={(e) => { setIdTouched(true); set({ id: slug(e.target.value) }); }} />
+        </label>
+      </div>
       <label>
         Provider
         <select value={f.provider} onChange={(e) => chooseProvider(e.target.value)}>
@@ -329,9 +338,9 @@ function ServerForm(props: { meta: SetupMeta; creds: CredentialSummary[]; passwo
 
       {f.connector === 'ssh' && (
         <>
-          <div className="row">
-            <label className="grow">Host or IP<input value={f.host} onChange={(e) => set({ host: e.target.value })} /></label>
-            <label style={{ width: 90 }}>Port<input value={f.port} inputMode="numeric" onChange={(e) => set({ port: e.target.value })} /></label>
+          <div className="field-row" style={{ gridTemplateColumns: '1fr 110px' }}>
+            <label>Host or IP<input value={f.host} placeholder="203.0.113.10" onChange={(e) => set({ host: e.target.value })} /></label>
+            <label>Port<input value={f.port} inputMode="numeric" onChange={(e) => set({ port: e.target.value })} /></label>
           </div>
           <label>
             User
@@ -357,9 +366,9 @@ function ServerForm(props: { meta: SetupMeta; creds: CredentialSummary[]; passwo
       {(f.connector === 'ssm' || provider.cloudApi) && (
         <>
           <h4>{f.connector === 'ssm' ? 'AWS instance' : 'AWS API (optional: disk snapshots and isolation)'}</h4>
-          <div className="row">
-            <label className="grow">Instance id<input className="mono" value={f.instanceId} placeholder="i-0123456789abcdef0" onChange={(e) => set({ instanceId: e.target.value })} /></label>
-            <label className="grow">Region<input value={f.region} placeholder="eu-west-1" onChange={(e) => set({ region: e.target.value })} /></label>
+          <div className="field-row">
+            <label>Instance id<input className="mono" value={f.instanceId} placeholder="i-0123456789abcdef0" onChange={(e) => set({ instanceId: e.target.value })} /></label>
+            <label>Region<input value={f.region} placeholder="eu-west-1" onChange={(e) => set({ region: e.target.value })} /></label>
           </div>
           <label>
             AWS credential
@@ -388,22 +397,22 @@ function ServerForm(props: { meta: SetupMeta; creds: CredentialSummary[]; passwo
       </details>
 
       {test && (
-        <div className={`small ${test.ok ? 'ok' : 'error'}`}>
+        <div className={`notice small ${test.ok ? 'ok' : 'error'}`}>
           {test.ok ? (
-            <p>Connected to <b>{test.hostname}</b> as <b>{test.user}</b>. {test.root ? 'Root access: yes.' : 'No root or passwordless sudo: scans will miss root-only data and actions will fail.'}</p>
+            <p className="ok">Connected to <b>{test.hostname}</b> as <b>{test.user}</b>. {test.root ? 'Root access: yes.' : 'No root or passwordless sudo: scans will miss root-only data and actions will fail.'}</p>
           ) : (
-            <p>Failed: {test.error}</p>
+            <p className="error">Failed: {test.error}</p>
           )}
           {test.hostKeySha256 && test.hostKeySha256 !== f.hostKeySha256 && (
             <p>
               Host key: <code>{test.hostKeySha256}</code>{' '}
-              <button onClick={() => set({ hostKeySha256: test.hostKeySha256! })}>Pin this key</button>
+              <button className="sm" onClick={() => set({ hostKeySha256: test.hostKeySha256! })}>Pin this key</button>
             </p>
           )}
         </div>
       )}
       {err && <p className="error small">{err}</p>}
-      <div className="row wrap">
+      <div className="form-actions">
         <button onClick={() => run('test')} disabled={busy || !password}>{busy ? 'Working…' : 'Test connection'}</button>
         <button className="primary" onClick={() => run('save')} disabled={busy || !password || !f.name || !f.id}>Save</button>
         <button className="subtle" onClick={() => void onDone()}>Cancel</button>

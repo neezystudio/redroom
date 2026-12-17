@@ -47,27 +47,29 @@ export function Settings({ meta }: { meta: Meta | null }) {
 
   return (
     <>
-      <h2>Settings</h2>
+      <div className="page-head"><h2>Settings</h2></div>
+      <div className="stack">
       <TwoFactorCard />
       <section className="card">
         <h3>Alerts</h3>
-        <p className="small">Channels on the server: {meta?.channels.length ? meta.channels.join(', ') : 'none'}</p>
+        <p className="small">Channels: {meta?.channels.length ? meta.channels.map((c) => <span key={c} className="badge" style={{ marginRight: 6 }}>{c}</span>) : <span className="muted">none</span>}</p>
         <p className="small muted">WhatsApp, Messenger and Signal go through CallMeBot (keys in the server's .env). They get medium+ alerts and the daily report.</p>
         <div className="row wrap">
           <button className="primary" onClick={enablePush}>Get alerts on this device</button>
           <button onClick={test}>Send a test alert</button>
           <button onClick={report}>Send the daily report now</button>
         </div>
-        {msg && <p className="small">{msg}</p>}
+        {msg && <p className="notice small">{msg}</p>}
       </section>
       <section className="card">
         <h3>AI analyst</h3>
-        <p className="small">{meta?.ai ? `${meta.ai.provider} · ${meta.ai.model}` : 'Off.'}</p>
+        <p className="small">{meta?.ai ? <span className="pill s-ok">{meta.ai.provider} · {meta.ai.model}</span> : <span className="pill">off</span>}</p>
         <p className="small muted">
           Set <code>AI_PROVIDER</code> (anthropic, gemini or openai) and its key in the server's <code>.env</code>. Keys never reach this app.
           Data is scrubbed of secrets before it is sent, and the AI can only suggest: every action needs your approval.
         </p>
       </section>
+      </div>
     </>
   );
 }

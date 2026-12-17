@@ -67,39 +67,41 @@ export function IncidentPage({ meta }: { meta: Meta | null }) {
 
   return (
     <>
-      <Link to="/" className="small">← Overview</Link>
-      <div className="row between wrap">
-        <h2><Severity value={inc.severity} /> {inc.title}</h2>
-        <select value={inc.status} onChange={(e) => setStatus(e.target.value as IncidentStatus)}>
-          <option value="open">open</option>
-          <option value="contained">contained</option>
-          <option value="resolved">resolved</option>
-          <option value="false-positive">false positive</option>
+      <Link to="/" className="back">← Overview</Link>
+      <div className="page-head">
+        <div className="grow">
+          <h2><Severity value={inc.severity} /> {inc.title}</h2>
+          <p className="meta muted small">
+            <Link to={`/servers/${inc.serverId}`}>{inc.serverName}</Link> · opened {ago(inc.openedAt)} {d.isolated && <span className="badge red">isolated</span>}
+          </p>
+        </div>
+        <select aria-label="Incident status" value={inc.status} onChange={(e) => setStatus(e.target.value as IncidentStatus)}>
+          <option value="open">Open</option>
+          <option value="contained">Contained</option>
+          <option value="resolved">Resolved</option>
+          <option value="false-positive">False positive</option>
         </select>
       </div>
-      <p className="muted small">
-        <Link to={`/servers/${inc.serverId}`}>{inc.serverName}</Link> · opened {ago(inc.openedAt)} {d.isolated && <span className="badge red">isolated</span>}
-      </p>
 
       <section>
-        <h3>What kind of attack</h3>
+        <div className="section-head"><h3>What kind of attack</h3></div>
         <div className="kinds">
           {inc.kinds.map((k) => (
             <div key={k} className="card kind">
-              <b>{ATTACKS[k]?.title ?? k}</b> {ATTACKS[k]?.mitre && <span className="muted small mono">{ATTACKS[k].mitre}</span>}
-              <p className="small">{ATTACKS[k]?.explain}</p>
+              <div className="row between"><b>{ATTACKS[k]?.title ?? k}</b>{ATTACKS[k]?.mitre && <span className="badge mono">{ATTACKS[k].mitre}</span>}</div>
+              <p className="small muted">{ATTACKS[k]?.explain}</p>
             </div>
           ))}
         </div>
       </section>
 
       <section>
-        <div className="row between">
+        <div className="section-head">
           <h3>AI analyst</h3>
           {meta?.ai ? (
-            <button onClick={analyze} disabled={analyzing}>{analyzing ? 'Analysing…' : latest ? 'Re-analyse' : 'Analyse'}</button>
+            <button className="sm" onClick={analyze} disabled={analyzing}>{analyzing ? 'Analysing…' : latest ? 'Re-analyse' : 'Analyse'}</button>
           ) : (
-            <span className="muted small">off (set AI_PROVIDER in .env)</span>
+            <span className="muted small">Off · set <code>AI_PROVIDER</code> in .env</span>
           )}
         </div>
         {latest?.error && <p className="error small">{latest.error}</p>}
@@ -118,8 +120,8 @@ export function IncidentPage({ meta }: { meta: Meta | null }) {
       </section>
 
       <section>
-        <h3>Respond</h3>
-        {d.suggestions.length === 0 && <p className="muted small">No automatic suggestions. Investigate the findings below.</p>}
+        <div className="section-head"><h3>Respond</h3></div>
+        {d.suggestions.length === 0 && <p className="empty small">No automatic suggestions. Check the findings below.</p>}
         <div className="actions">
           {d.suggestions.map((s, i) => (
             <button key={i} className={s.kind === 'isolate' || s.kind === 'rollback' ? 'danger' : ''} title={s.why}
@@ -131,11 +133,11 @@ export function IncidentPage({ meta }: { meta: Meta | null }) {
       </section>
 
       <section>
-        <h3>Findings</h3>
+        <div className="section-head"><h3>Findings</h3><span className="muted small">{inc.findings.length}</span></div>
         <ul className="list">
           {inc.findings.map((f) => (
             <li key={f.id} className="item column">
-              <div className="row"><Severity value={f.severity} /><b className="grow">{f.title}</b><span className="muted small">{ago(f.lastSeenAt)}</span></div>
+              <div className="row"><Severity value={f.severity} /><span className="title grow">{f.title}</span><span className="muted small">{ago(f.lastSeenAt)}</span></div>
               {f.detail && <pre className="detail">{f.detail}</pre>}
             </li>
           ))}
@@ -144,11 +146,11 @@ export function IncidentPage({ meta }: { meta: Meta | null }) {
 
       {d.actions.length > 0 && (
         <section>
-          <h3>Actions taken</h3>
+          <div className="section-head"><h3>Actions taken</h3></div>
           <ul className="list">
             {d.actions.map((a) => (
               <li key={a.id} className="item column">
-                <div className="row"><b className="grow">{a.kind}</b><span className={a.status === 'succeeded' ? 'ok' : a.status === 'failed' ? 'error' : 'muted'}>{a.status}</span><span className="muted small">{a.actor} · {ago(a.startedAt)}</span></div>
+                <div className="row"><span className="title grow">{a.kind}</span><span className={`small ${a.status === 'succeeded' ? 'ok' : a.status === 'failed' ? 'error' : 'muted'}`}>{a.status}</span><span className="muted small">{a.actor} · {ago(a.startedAt)}</span></div>
                 <details><summary className="small">output</summary><pre className="output">{a.output}</pre></details>
               </li>
             ))}
@@ -157,19 +159,30 @@ export function IncidentPage({ meta }: { meta: Meta | null }) {
       )}
 
       <section>
-        <h3>Timeline</h3>
-        <ul className="timeline">
+        <div className="section-head"><h3>Timeline</h3></div>
+        <ul className="timeline card">
           {inc.timeline.map((t, i) => (
-            <li key={i}><span className="muted small mono">{new Date(t.at).toLocaleString()}</span> <span className={`tl ${t.type}`}>{t.type}</span> {t.text} {t.actor && <span className="muted small">({t.actor})</span>}</li>
+            <li key={i}>
+              <time dateTime={t.at} title={new Date(t.at).toLocaleString()}>{clock(t.at)}</time>
+              <span className={`tl ${t.type}`}>{t.type}</span>
+              <span>{t.text} {t.actor && <span className="muted small">· {t.actor}</span>}</span>
+            </li>
           ))}
         </ul>
         <div className="row">
-          <input className="grow" placeholder="Add a note (what you checked, who you called…)" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button onClick={addNote}>Add</button>
+          <input className="grow" aria-label="Note" placeholder="Add a note (what you checked, who you called…)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <button onClick={addNote} disabled={!note.trim()}>Add note</button>
         </div>
       </section>
 
       {action && <ActionDialog request={action} onClose={() => setAction(null)} onDone={() => void load()} />}
     </>
   );
+}
+
+/** Time of day for today, short date otherwise. */
+function clock(iso: string): string {
+  const d = new Date(iso);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
 }

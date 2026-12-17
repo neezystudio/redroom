@@ -19,6 +19,14 @@ interface IncidentRow {
   id: string; server_id: string; status: string; severity: string; kinds: string; title: string; opened_at: string; updated_at: string;
 }
 
+export interface ScanResult {
+  /** Findings on this scan (new and still present). */
+  findings: number;
+  incidentId: string | null;
+  status: 'ok' | 'warning' | 'incident' | 'unreachable' | 'busy';
+  error: string | null;
+}
+
 export class Engine {
   private scanning = new Set<string>();
 
@@ -56,8 +64,8 @@ export class Engine {
     await Promise.all(workers);
   }
 
-  async scan(serverId: string): Promise<{ findings: number; incidentId: string | null }> {
-    if (this.scanning.has(serverId)) return { findings: 0, incidentId: null };
+  async scan(serverId: string): Promise<ScanResult> {
+    if (this.scanning.has(serverId)) return { findings: 0, incidentId: null, status: 'busy', error: null };
     this.scanning.add(serverId);
     const server = this.server(serverId);
     const connector = connectorFor(server);
@@ -118,7 +126,7 @@ export class Engine {
            deployed = CASE WHEN excluded.deployed = '{}' THEN server_state.deployed ELSE excluded.deployed END`,
         serverId, now(), status, reason ?? null, JSON.stringify(deployed),
       );
-      return { findings: detected.length, incidentId };
+      return { findings: detected.length, incidentId, status, error: reason ?? null };
     } finally {
       await connector.close().catch(() => undefined);
       this.scanning.delete(serverId);

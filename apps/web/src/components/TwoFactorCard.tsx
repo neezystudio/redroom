@@ -54,27 +54,32 @@ export function TwoFactorCard() {
   if (!status) return null;
 
   return (
-    <section className="card">
-      <h3>Two-factor login</h3>
+    <section className="card" style={{ margin: 0 }}>
+      <div className="section-head" style={{ marginBottom: 4 }}>
+        <h3>Two-factor login</h3>
+        <span className={`pill ${status.enabled ? 's-ok' : 's-warning'}`}>{status.enabled ? 'on' : 'off'}</span>
+      </div>
       {codes && (
-        <div className="warn small">
-          <p><b>Save these recovery codes now.</b> Each works once if you lose your phone. They will not be shown again.</p>
-          <pre className="mono">{codes.join('\n')}</pre>
-          <button onClick={() => void navigator.clipboard?.writeText(codes.join('\n'))}>Copy</button>{' '}
-          <button className="subtle" onClick={() => setCodes(null)}>I saved them</button>
+        <div className="notice warn small">
+          <p className="warn"><b>Save these recovery codes now.</b> Each works once if you lose your phone. They will not be shown again.</p>
+          <pre className="codes">{codes.join('\n')}</pre>
+          <div className="row">
+            <button className="sm" onClick={() => void navigator.clipboard?.writeText(codes.join('\n'))}>Copy</button>
+            <button className="sm subtle" onClick={() => setCodes(null)}>I saved them</button>
+          </div>
         </div>
       )}
 
       {status.enabled ? (
         <>
-          <p className="small ok">On. Sign-in asks for a code from your authenticator app. {status.recoveryLeft} recovery code(s) left.</p>
+          <p className="small muted">Sign-in asks for a code from your authenticator app. {status.recoveryLeft} recovery code(s) left.</p>
           <div className="row wrap">
-            <input type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)} style={{ maxWidth: 220 }} />
-            <input placeholder="current code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} style={{ maxWidth: 160 }} />
+            <input type="password" aria-label="Password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input aria-label="Current code" placeholder="Current code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} style={{ flexBasis: 140 }} />
           </div>
-          <div className="row wrap">
-            <button onClick={renew} disabled={!password || !code}>New recovery codes</button>
-            <button className="danger" onClick={disable} disabled={!password || !code}>Turn off</button>
+          <div className="row wrap" style={{ marginTop: 8 }}>
+            <button className="sm" onClick={renew} disabled={!password || !code}>New recovery codes</button>
+            <button className="sm ghost-danger" onClick={disable} disabled={!password || !code}>Turn off</button>
           </div>
         </>
       ) : setup ? (
@@ -87,7 +92,7 @@ export function TwoFactorCard() {
           </details>
           <label>
             2. Enter the 6-digit code it shows
-            <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} style={{ maxWidth: 160 }} />
+            <input className="mono" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} style={{ maxWidth: 160, letterSpacing: '0.2em' }} />
           </label>
           <div className="row">
             <button className="primary" onClick={enable} disabled={code.length < 6}>Turn on</button>
@@ -96,15 +101,15 @@ export function TwoFactorCard() {
         </>
       ) : (
         <>
-          <p className="small warn">Off. Redroom holds keys to your servers: turn this on.</p>
+          <p className="small muted">Redroom holds keys to your servers. Turn this on so a stolen password is not enough.</p>
           <div className="row wrap">
-            <input type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)} style={{ maxWidth: 220 }} />
+            <input type="password" aria-label="Password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
             <button className="primary" onClick={start} disabled={!password}>Set up two-factor login</button>
           </div>
         </>
       )}
       {msg && <p className="error small">{msg}</p>}
-      <p className="muted small">Locked out? On the Redroom host run <code>npm run reset-2fa</code>.</p>
+      <p className="muted tiny" style={{ marginBottom: 0 }}>Locked out? On the Redroom host run <code>npm run reset-2fa</code>.</p>
     </section>
   );
 }

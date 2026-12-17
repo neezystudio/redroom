@@ -50,10 +50,10 @@ export function Login({ meta, onLogin }: { meta: Meta | null; onLogin: (u: strin
           <>
             <label>
               Code from your authenticator app
-              <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus placeholder="123456" />
+              <input className="mono" style={{ letterSpacing: '0.2em', fontSize: '1.1rem', textAlign: 'center' }} value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus placeholder="123456" />
               <span className="muted small">Lost your phone? Enter one of your recovery codes instead.</span>
             </label>
-            {error && <p className="error">{error}</p>}
+            {error && <p className="error small">{error}</p>}
             <button className="primary" disabled={busy || !code}>{busy ? 'Checking…' : 'Verify'}</button>
             <button type="button" className="link" onClick={() => { setTicket(null); setCode(''); setError(null); }}>Back</button>
           </>
@@ -61,7 +61,7 @@ export function Login({ meta, onLogin }: { meta: Meta | null; onLogin: (u: strin
           <>
             <label>Username<input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" /></label>
             <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus /></label>
-            {error && <p className="error">{error}</p>}
+            {error && <p className="error small">{error}</p>}
             <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
           </>
         )}

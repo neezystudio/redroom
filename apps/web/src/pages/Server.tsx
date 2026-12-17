@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import type { RepoCommit, ServerSummary } from '@redroom/shared';
 import { api, ago } from '../api';
 import { ActionDialog, type ActionRequest } from '../components/ActionDialog';
+import { Pill } from '../components/Pill';
 
 interface Snapshot {
   takenAt: string;
@@ -53,16 +54,20 @@ export function ServerPage() {
 
   return (
     <>
-      <Link to="/" className="small">← Overview</Link>
-      <h2>{server.name} <span className={`status ${server.status}`}>{server.isolated ? 'isolated' : server.status}</span></h2>
-      <p className="muted small">{server.connector.toUpperCase()} · scanned {ago(server.lastScanAt)}</p>
-
-      <div className="row wrap">
-        <button onClick={() => setAction({ serverId: server.id, kind: 'snapshot', params: {} })}>Preserve evidence</button>
-        {server.isolated
-          ? <button onClick={() => setAction({ serverId: server.id, kind: 'release-isolation', params: {} })}>Release isolation</button>
-          : <button className="danger" onClick={() => setAction({ serverId: server.id, kind: 'isolate', params: {} })}>Isolate</button>}
+      <Link to="/" className="back">← Overview</Link>
+      <div className="page-head">
+        <div className="grow">
+          <h2>{server.name} <Pill status={server.status} isolated={server.isolated} /></h2>
+          <p className="meta muted small">{server.connector.toUpperCase()}{server.tags.length ? ` · ${server.tags.join(', ')}` : ''} · scanned {ago(server.lastScanAt)}</p>
+        </div>
+        <div className="row wrap">
+          <button onClick={() => setAction({ serverId: server.id, kind: 'snapshot', params: {} })}>Preserve evidence</button>
+          {server.isolated
+            ? <button onClick={() => setAction({ serverId: server.id, kind: 'release-isolation', params: {} })}>Release isolation</button>
+            : <button className="danger" onClick={() => setAction({ serverId: server.id, kind: 'isolate', params: {} })}>Isolate</button>}
+        </div>
       </div>
+      {!s && <p className="empty">No successful scan yet. Host details appear here after the first one.</p>}
 
       {s && (
         <section className="grid">
@@ -101,7 +106,7 @@ export function ServerPage() {
 
       {dep && (
         <section>
-          <h3>Deployments: {dep.path}</h3>
+          <div className="section-head"><h3>Deployment <span className="mono muted small">{dep.path}</span></h3></div>
           <p className="small mono">running {dep.head?.slice(0, 9) ?? 'unknown'} {dep.dirty.length > 0 && <span className="error">· {dep.dirty.length} changed file(s) on server</span>}</p>
           <ul className="list">
             {commits.map((c) => (
@@ -111,7 +116,7 @@ export function ServerPage() {
                 {c.sha === dep.head && <span className="badge">running</span>}
                 {c.knownGood && <span className="badge green">known good</span>}
                 {c.sha !== dep.head && (
-                  <button className={c.knownGood ? '' : 'subtle'} onClick={() => setAction({ serverId: server.id, kind: 'rollback', params: { path: dep.path, commit: c.sha } })}>Roll back here</button>
+                  <button className={`sm ${c.knownGood ? '' : 'subtle'}`} onClick={() => setAction({ serverId: server.id, kind: 'rollback', params: { path: dep.path, commit: c.sha } })}>Roll back here</button>
                 )}
               </li>
             ))}
@@ -121,13 +126,15 @@ export function ServerPage() {
       )}
 
       <section>
-        <h3>Baseline</h3>
-        <p className="small muted">The baseline is what "normal" looks like (keys, users, ports, logins, cron, config files). Baseline from {ago(snap?.baseline?.takenAt)}. Accept the latest scan as normal only after you have checked every finding.</p>
-        <div className="row">
-          <input type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <button onClick={acceptBaseline} disabled={!password}>Accept latest scan as baseline</button>
+        <div className="card">
+          <h3>Baseline</h3>
+          <p className="small muted">What "normal" looks like: keys, users, ports, logins, cron, config files. Current baseline: {snap?.baseline ? ago(snap.baseline.takenAt) : 'none yet'}. Accept the latest scan only after you have checked every finding.</p>
+          <div className="row wrap">
+            <input type="password" aria-label="Password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <button onClick={acceptBaseline} disabled={!password}>Accept latest scan as baseline</button>
+          </div>
+          {msg && <p className="small">{msg}</p>}
         </div>
-        {msg && <p className="small">{msg}</p>}
       </section>
 
       {action && <ActionDialog request={action} onClose={() => setAction(null)} onDone={() => void load()} />}
